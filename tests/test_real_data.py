@@ -1,8 +1,8 @@
 """Checks on real public data (10x Genomics peripheral blood cells).
 
-* PBMC 68k subset bundled with scanpy (700 cells x 765 genes): its main matrix is scaled,
-  but raw counts sit in ``layers['counts']``, so it checks that counts are found and the
-  pipeline runs offline on real data. Without that layer it must be refused.
+* PBMC 68k subset bundled with scanpy (700 cells x 765 genes): its main matrix is scaled.
+  Newer scanpy releases (>= 1.13) also ship raw counts in ``layers['counts']``; then the
+  pipeline must find them and run offline on real data. Without that layer it must be refused.
 * PBMC 3k (2,700 cells, all genes, raw counts) is downloaded by scanpy; that test is
   skipped when there is no internet access.
 """
@@ -17,6 +17,8 @@ from schubfinder.io import prepare_counts
 def test_bundled_pbmc68k_subset(tmp_path):
     adata = sc.datasets.pbmc68k_reduced()
     assert guess_species(adata.var_names) == "human"
+    if "counts" not in adata.layers:
+        pytest.skip("This scanpy version bundles PBMC 68k without raw counts")
     res = preprocess(adata, out_dir=tmp_path, normalization=NormalizeParams(n_top_genes=300))
     out = res.adata
     assert out.uns["schubfinder"]["counts_source"] == "layers['counts']"
@@ -27,7 +29,7 @@ def test_bundled_pbmc68k_subset(tmp_path):
 
 def test_normalized_only_real_data_is_refused():
     adata = sc.datasets.pbmc68k_reduced()
-    del adata.layers["counts"]
+    adata.layers.pop("counts", None)
     adata.raw = None
     with pytest.raises(DataFormatError, match="raw counts"):
         prepare_counts(adata)

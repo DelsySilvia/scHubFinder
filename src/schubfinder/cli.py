@@ -8,7 +8,7 @@ import sys
 
 from . import __version__
 from .normalize import NormalizeParams
-from .pipeline import preprocess
+from .pipeline import cluster_and_annotate, preprocess
 from .qc import QCParams
 
 
@@ -35,7 +35,49 @@ def build_parser() -> argparse.ArgumentParser:
     pre.add_argument("--n-hvg", type=int, default=2000, help="Number of highly variable genes (default 2000)")
     pre.add_argument("--seed", type=int, default=0, help="Random seed")
     pre.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+    clu = sub.add_parser("cluster", help="Batch correction, clustering and cell-type labels on preprocessed data.")
+    clu.add_argument("data", help="preprocessed.h5ad from 'schubfinder preprocess'")
+    clu.add_argument("--out", required=True, help="Output folder")
+    _add_cluster_args(clu)
+
+    run = sub.add_parser("run", help="preprocess + cluster in one go.")
+    run.add_argument("data", help="Data file or 10x folder")
+    run.add_argument("--out", required=True, help="Output folder")
+    run.add_argument("--metadata", help="Per-cell metadata table (CSV/TSV, first column = cell barcode)")
+    run.add_argument("--sample-key", help="Metadata column with the sample/donor ID")
+    run.add_argument("--condition-key", help="Metadata column with the condition (e.g. disease/control)")
+    run.add_argument("--no-doublets", action="store_true", help="Skip doublet detection")
+    run.add_argument("--n-hvg", type=int, default=2000, help="Number of highly variable genes (default 2000)")
+    _add_cluster_args(run)
     return parser
+
+
+def _add_cluster_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--batch-key", help="Column to batch-correct on (default: the sample column)")
+    p.add_argument("--integration", choices=["harmony", "none"], default="harmony")
+    p.add_argument("--n-pcs", type=int, default=50, help="Principal components (default 50)")
+    p.add_argument("--resolution", type=float, default=1.0, help="Leiden resolution; higher = more clusters")
+    p.add_argument("--n-neighbors", type=int, default=15, help="Neighbours per cell (default 15)")
+    p.add_argument("--cell-type-key", help="Use this existing column as cell-type labels")
+    p.add_argument("--celltypist-model", help="CellTypist model name (e.g. Immune_All_Low.pkl) or .pkl file")
+    p.add_argument("--markers", help="Marker genes: JSON {type: [genes]} or CSV/TSV with columns cell_type, gene")
+    p.add_argument("--seed", type=int, default=0, help="Random seed")
+    p.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+
+def _cluster_kwargs(args) -> dict:
+    return dict(
+        batch_key=args.batch_key,
+        integration=args.integration,
+        n_comps=args.n_pcs,
+        resolution=args.resolution,
+        n_neighbors=args.n_neighbors,
+        cell_type_key=args.cell_type_key,
+        celltypist_model=args.celltypist_model,
+        markers=args.markers,
+        random_state=args.seed,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +108,30 @@ def main(argv: list[str] | None = None) -> int:
         except (FileNotFoundError, KeyError, ValueError) as err:
             print(f"Error: {err}", file=sys.stderr)
             return 1
+        print(result.qc_summary.to_string())
+        for name, path in result.files.items():
+            print(f"{name}: {path}")
+    elif args.command in ("cluster", "run"):
+        try:
+            data = args.data
+            if args.command == "run":
+                pre = preprocess(
+                    args.data,
+                    out_dir=args.out,
+                    sample_key=args.sample_key,
+                    condition_key=args.condition_key,
+                    metadata=args.metadata,
+                    qc=QCParams(sample_key=args.sample_key, remove_doublets=not args.no_doublets,
+                                random_state=args.seed),
+                    normalization=NormalizeParams(n_top_genes=args.n_hvg, batch_key=args.sample_key),
+                )
+                print(pre.qc_summary.to_string())
+                data = pre.adata
+            result = cluster_and_annotate(data, out_dir=args.out, **_cluster_kwargs(args))
+        except (FileNotFoundError, KeyError, ValueError) as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+        print("Cells per cell type and sample:")
         print(result.qc_summary.to_string())
         for name, path in result.files.items():
             print(f"{name}: {path}")

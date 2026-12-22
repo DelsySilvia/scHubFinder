@@ -10,6 +10,9 @@ from pathlib import Path
 import anndata as ad
 import pandas as pd
 
+from .annotate import annotate
+from .cluster import cluster, cluster_markers
+from .integrate import integrate
 from .io import guess_species, load_data
 from .normalize import NormalizeParams, run_normalization
 from .qc import QCParams, plot_qc, run_qc
@@ -98,6 +101,72 @@ def preprocess(
         result.files["parameters"] = out / "run_parameters.json"
         result.files["parameters"].write_text(json.dumps(_jsonable(filtered.uns["schubfinder"]), indent=2))
     return result
+
+
+def cluster_and_annotate(
+    adata: ad.AnnData | str | Path,
+    *,
+    out_dir: str | Path | None = None,
+    batch_key: str | None = None,
+    integration: str = "harmony",
+    n_comps: int = 50,
+    resolution: float = 1.0,
+    n_neighbors: int = 15,
+    cell_type_key: str | None = None,
+    celltypist_model=None,
+    markers=None,
+    random_state: int = 0,
+) -> PreprocessResult:
+    """Batch correction, clustering, UMAP and cell-type annotation on preprocessed data.
+
+    ``batch_key`` defaults to the sample column given to :func:`preprocess`. If
+    ``out_dir`` is given, writes ``clustered.h5ad``, ``umap.png``, ``cluster_markers.csv``
+    and ``cell_type_composition.csv`` (cells per sample and cell type).
+    """
+    if not isinstance(adata, ad.AnnData):
+        adata = ad.read_h5ad(adata)
+    info = adata.uns.setdefault("schubfinder", {})
+    if "normalization" not in info:
+        raise ValueError("Run schubfinder.preprocess first (the data are not normalized yet).")
+    batch_key = batch_key or info.get("sample_key")
+
+    integrate(adata, batch_key=batch_key, method=integration, n_comps=n_comps, random_state=random_state)
+    cluster(adata, resolution=resolution, n_neighbors=n_neighbors, random_state=random_state)
+    annotate(adata, cell_type_key=cell_type_key, celltypist_model=celltypist_model, markers=markers)
+    markers_df = cluster_markers(adata, groupby="leiden")
+    sample_key = info.get("sample_key")
+    composition = pd.crosstab(adata.obs["cell_type"], adata.obs[sample_key] if sample_key else "all cells")
+
+    result = PreprocessResult(adata=adata, qc_summary=composition)
+    if out_dir is not None:
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        result.files["h5ad"] = out / "clustered.h5ad"
+        adata.write_h5ad(result.files["h5ad"], compression="gzip")
+        result.files["cluster_markers"] = out / "cluster_markers.csv"
+        markers_df.to_csv(result.files["cluster_markers"], index=False)
+        result.files["composition"] = out / "cell_type_composition.csv"
+        composition.to_csv(result.files["composition"])
+        color = ["leiden", "cell_type"] + [k for k in (batch_key, info.get("condition_key")) if k]
+        result.files["umap"] = plot_umap(adata, list(dict.fromkeys(color)), out / "umap.png")
+        result.files["parameters"] = out / "run_parameters.json"
+        result.files["parameters"].write_text(json.dumps(_jsonable(info), indent=2))
+    return result
+
+
+def plot_umap(adata: ad.AnnData, color: list[str], path: str | Path) -> Path:
+    """Save UMAP panels coloured by each obs column in ``color``."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import scanpy as sc
+
+    fig = sc.pl.umap(adata, color=color, ncols=2, wspace=0.6, show=False, return_fig=True, frameon=False)
+    path = Path(path)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 def _jsonable(obj):

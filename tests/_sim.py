@@ -30,7 +30,8 @@ def _gene_names(species: str = "human") -> list[str]:
     return names
 
 
-def simulate(seed: int = 0, species: str = "human") -> ad.AnnData:
+def simulate(seed: int = 0, species: str = "human", batch_effect: float = 0.0) -> ad.AnnData:
+    """batch_effect > 0 multiplies each sample's gene means by its own random log-normal factors."""
     rng = np.random.default_rng(seed)
     names = _gene_names(species)
     n_mt = 13
@@ -43,6 +44,8 @@ def simulate(seed: int = 0, species: str = "human") -> ad.AnnData:
         depth = rng.lognormal(np.log(2500), 0.35, size=CELLS_PER_SAMPLE)
         cell_type = rng.integers(0, 3, size=CELLS_PER_SAMPLE)
         mu = np.stack([programs[t] for t in cell_type])
+        if batch_effect:
+            mu = mu * rng.lognormal(0, batch_effect, size=N_GENES)
         if condition == "disease":
             mu[:, 100:120] *= 3  # disease-responsive genes
         mu = mu / mu.sum(1, keepdims=True) * depth[:, None]

@@ -3,8 +3,8 @@
 A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq data, for
 **any disease, any tissue and any dataset** (human or mouse).
 
-> Status: early development (week 1 of 4). Loading, quality control and normalization work
-> today. Batch correction, clustering, cell-type annotation, biomarker ranking, hub genes,
+> Status: early development (week 1 of 4). Loading, quality control, normalization, batch
+> correction, clustering and cell-type labelling work today. Biomarker ranking, hub genes,
 > enrichment and the point-and-click web app follow in the next steps.
 
 ## What it does so far
@@ -27,6 +27,18 @@ A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq d
 3. **Normalization.** Shifted-log normalization (`ln(1 + 10,000 × count / cell total)`),
    optional Pearson residuals, and selection of the 2,000 most variable genes.
 
+4. **Batch correction.** Harmony removes differences between samples, donors or labs so
+   that cells group by biology, not by where they were processed.
+5. **Clustering and a 2-D map.** Leiden groups similar cells; UMAP draws the map. Marker
+   genes of each cluster are listed.
+6. **Cell-type labels**, from whichever source fits your data:
+   * labels already in your data (`--cell-type-key`),
+   * a CellTypist model for your tissue (`--celltypist-model`, see
+     [the model list](https://www.celltypist.org/models)), or
+   * your own marker gene list (`--markers`, a JSON or two-column CSV of cell type and gene).
+
+   With none of these, clusters are kept as provisional cell types.
+
 Every run saves the cleaned data, a per-sample QC table, a QC figure and a record of all
 settings used (handy for the methods section of a paper).
 
@@ -47,7 +59,14 @@ schubfinder preprocess my_data.h5ad --out results/ \
     --metadata cell_info.csv --sample-key donor --condition-key disease
 ```
 
-This writes to `results/`:
+Or run everything, from raw data to labelled cell types, in one go:
+
+```bash
+schubfinder run my_data.h5ad --out results/ --metadata cell_info.csv \
+    --sample-key donor --condition-key disease --celltypist-model Immune_All_Low.pkl
+```
+
+`preprocess` writes to `results/`:
 
 | File | What it is |
 | --- | --- |
@@ -56,7 +75,16 @@ This writes to `results/`:
 | `qc_metrics.png` | Histograms of counts, genes and mitochondrial % (kept vs removed) |
 | `run_parameters.json` | Every setting used, for reproducibility |
 
-Run `schubfinder preprocess --help` to see all options.
+`run` (or `schubfinder cluster preprocessed.h5ad --out results/`) adds:
+
+| File | What it is |
+| --- | --- |
+| `clustered.h5ad` | Data with clusters, UMAP and cell-type labels |
+| `umap.png` | 2-D maps coloured by cluster, cell type, sample and condition |
+| `cluster_markers.csv` | Top marker genes of each cluster |
+| `cell_type_composition.csv` | Number of cells of each type in each sample |
+
+Run `schubfinder <command> --help` to see all options.
 
 From Python:
 
@@ -66,6 +94,8 @@ import schubfinder as shf
 result = shf.preprocess("my_data.h5ad", out_dir="results", sample_key="donor", condition_key="disease")
 result.adata          # cleaned AnnData
 result.qc_summary     # QC table
+
+labelled = shf.cluster_and_annotate(result.adata, out_dir="results", celltypist_model="Immune_All_Low.pkl")
 ```
 
 ## Tests

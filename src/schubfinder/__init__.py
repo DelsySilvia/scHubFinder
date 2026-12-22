@@ -12,7 +12,10 @@ from .cluster import cluster, cluster_markers
 from .integrate import integrate
 from .io import DataFormatError, add_metadata, detect_format, guess_species, load_data
 from .normalize import NormalizeParams, run_normalization
-from .pipeline import cluster_and_annotate, preprocess
+from .biomarker import biomarker_scores, select_panel, top_biomarkers
+from .coexpression import find_modules
+from .de import DEParams, differential_expression
+from .pipeline import cluster_and_annotate, find_biomarkers, preprocess
 from .qc import QCParams, plot_qc, run_qc
 
 try:
@@ -21,6 +24,13 @@ except PackageNotFoundError:  # pragma: no cover - running from a source checkou
     __version__ = "0.0.0"
 
 __all__ = [
+    "DEParams",
+    "biomarker_scores",
+    "differential_expression",
+    "find_biomarkers",
+    "find_modules",
+    "select_panel",
+    "top_biomarkers",
     "annotate",
     "cluster",
     "cluster_and_annotate",

@@ -11,6 +11,9 @@ import anndata as ad
 import pandas as pd
 
 from .annotate import annotate
+from .biomarker import biomarker_scores, select_panels, top_biomarkers
+from .coexpression import find_all_modules
+from .de import DEParams, differential_expression
 from .cluster import cluster, cluster_markers
 from .integrate import integrate
 from .io import guess_species, load_data
@@ -149,6 +152,105 @@ def cluster_and_annotate(
         composition.to_csv(result.files["composition"])
         color = ["leiden", "cell_type"] + [k for k in (batch_key, info.get("condition_key")) if k]
         result.files["umap"] = plot_umap(adata, list(dict.fromkeys(color)), out / "umap.png")
+        result.files["parameters"] = out / "run_parameters.json"
+        result.files["parameters"].write_text(json.dumps(_jsonable(info), indent=2))
+    return result
+
+
+@dataclass
+class BiomarkerResult:
+    de: pd.DataFrame
+    biomarkers: pd.DataFrame
+    panels: pd.DataFrame
+    panel_metrics: pd.DataFrame
+    module_genes: pd.DataFrame
+    modules: pd.DataFrame
+    files: dict[str, Path] = field(default_factory=dict)
+
+
+def find_biomarkers(
+    adata: ad.AnnData | str | Path,
+    *,
+    out_dir: str | Path | None = None,
+    condition_key: str | None = None,
+    sample_key: str | None = None,
+    groupby: str = "cell_type",
+    reference: str | None = None,
+    covariates: list[str] | None = None,
+    alpha: float = 0.05,
+    n_top: int = 20,
+    panel: bool = True,
+    n_bootstrap: int = 50,
+    modules: bool = True,
+    metacell_size: int = 25,
+    n_module_genes: int = 2000,
+    random_state: int = 0,
+) -> BiomarkerResult:
+    """Disease-vs-control biomarkers and co-expression hub genes for every cell type.
+
+    ``condition_key`` and ``sample_key`` default to the columns given to :func:`preprocess`.
+    If ``out_dir`` is given, writes ``de_results.csv`` (all tested genes),
+    ``biomarkers.csv`` (top ``n_top`` per cell type), ``marker_panels.csv``,
+    ``panel_performance.csv``, ``module_genes.csv`` and ``modules.csv``.
+    """
+    if not isinstance(adata, ad.AnnData):
+        adata = ad.read_h5ad(adata)
+    info = adata.uns.setdefault("schubfinder", {})
+    condition_key = condition_key or info.get("condition_key")
+    sample_key = sample_key or info.get("sample_key")
+    if condition_key is None:
+        raise ValueError("A condition column (e.g. disease vs control) is needed to find biomarkers.")
+    if groupby not in adata.obs:
+        raise KeyError(f"Cell-type column {groupby!r} not found; run cluster_and_annotate first.")
+
+    de = differential_expression(adata, DEParams(condition_key=condition_key, sample_key=sample_key,
+                                                 groupby=groupby, reference=reference, covariates=covariates))
+    scored = biomarker_scores(de, alpha=alpha)
+    top = top_biomarkers(scored, n_top)
+
+    panel_genes, panel_metrics = [], []
+    if panel and sample_key:
+        for res in select_panels(adata, scored, condition_key, sample_key, groupby=groupby,
+                                 n_bootstrap=n_bootstrap, random_state=random_state):
+            g = res.genes.copy()
+            g.insert(0, "cell_type", res.cell_type)
+            g.insert(1, "comparison", res.comparison)
+            panel_genes.append(g)
+            panel_metrics.append({"cell_type": res.cell_type, "comparison": res.comparison,
+                                  "panel_genes": ", ".join(res.genes["gene"]), **res.metrics})
+    panels = pd.concat(panel_genes, ignore_index=True) if panel_genes else pd.DataFrame()
+    metrics = pd.DataFrame(panel_metrics)
+
+    module_genes, module_table = pd.DataFrame(), pd.DataFrame()
+    if modules and sample_key:
+        results = find_all_modules(adata, condition_key, sample_key, groupby=groupby,
+                                   reference=info.get("de", {}).get("reference"), k=metacell_size,
+                                   n_genes=n_module_genes, alpha=alpha, random_state=random_state)
+        if results:
+            module_genes = pd.concat([r.genes for r in results], ignore_index=True)
+            module_table = pd.concat([r.modules.assign(soft_power=r.soft_power, scale_free_r2=r.scale_free_r2,
+                                                       n_metacells=r.n_metacells) for r in results],
+                                     ignore_index=True)
+            info["modules"] = {r.cell_type: {"soft_power": r.soft_power, "n_metacells": r.n_metacells}
+                               for r in results}
+    # Flag genes that are both top biomarkers and hubs (top 10 kME) of a disease module.
+    if len(module_table) and "disease_module" in module_table:
+        disease = module_table[module_table["disease_module"]][["cell_type", "module"]]
+        hubs = module_genes.merge(disease, on=["cell_type", "module"])
+        hubs = hubs[hubs["hub_rank"] <= 10][["cell_type", "gene", "module"]]
+        top = top.merge(hubs.rename(columns={"module": "disease_module_hub"}), on=["cell_type", "gene"], how="left")
+    info["biomarkers"] = {"alpha": alpha, "n_top": n_top, "n_bootstrap": n_bootstrap, "metacell_size": metacell_size}
+
+    result = BiomarkerResult(de=scored, biomarkers=top, panels=panels, panel_metrics=metrics,
+                             module_genes=module_genes, modules=module_table)
+    if out_dir is not None:
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, df in (("de_results", scored), ("biomarkers", top), ("marker_panels", panels),
+                         ("panel_performance", metrics), ("module_genes", module_genes), ("modules", module_table)):
+            if len(df):
+                result.files[name] = out / f"{name}.csv"
+                df.to_csv(result.files[name], index=False)
         result.files["parameters"] = out / "run_parameters.json"
         result.files["parameters"].write_text(json.dumps(_jsonable(info), indent=2))
     return result

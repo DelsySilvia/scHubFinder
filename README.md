@@ -3,9 +3,9 @@
 A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq data, for
 **any disease, any tissue and any dataset** (human or mouse).
 
-> Status: early development (week 1 of 4). Loading, quality control, normalization, batch
-> correction, clustering and cell-type labelling work today. Biomarker ranking, hub genes,
-> enrichment and the point-and-click web app follow in the next steps.
+> Status: early development (week 2 of 4). Everything from loading to biomarkers and
+> co-expression hub genes works today. Protein-network hub scores, pathway enrichment, the
+> report and the point-and-click web app follow in the next steps.
 
 ## What it does so far
 
@@ -39,6 +39,21 @@ A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq d
 
    With none of these, clusters are kept as provisional cell types.
 
+7. **Biomarkers (disease vs control, per cell type).** Counts are summed per donor within
+   each cell type and tested with DESeq2 ("pseudobulk"), so donors, not cells, are the
+   replicates. Covariates such as sex, age or donor (for paired designs) can be added. With
+   fewer than 2 donors per group the tool falls back to a cell-level Wilcoxon test and marks
+   the results as exploratory. Genes are ranked by a biomarker score that combines fold
+   change, significance, how well the gene separates single cells (AUC) and the change in
+   the share of expressing cells.
+8. **Marker panel.** LASSO logistic regression picks a short list of genes that together
+   predict disease. Performance (ROC-AUC, sensitivity, specificity) is always measured on
+   donors the model never saw, and a donor bootstrap reports how often each gene is chosen.
+9. **Co-expression modules and hub genes** (WGCNA approach). Cells are pooled into
+   metacells, genes are grouped into modules by topological overlap, each module's activity
+   is compared between conditions, and the genes most central to each module are its hubs.
+   Genes that are both top biomarkers and hubs of a disease module are flagged.
+
 Every run saves the cleaned data, a per-sample QC table, a QC figure and a record of all
 settings used (handy for the methods section of a paper).
 
@@ -66,6 +81,9 @@ schubfinder run my_data.h5ad --out results/ --metadata cell_info.csv \
     --sample-key donor --condition-key disease --celltypist-model Immune_All_Low.pkl
 ```
 
+When `--condition-key` is given, `run` also finds biomarkers and hub genes. On an existing
+`clustered.h5ad` you can run that step alone with `schubfinder biomarkers clustered.h5ad --out results/`.
+
 `preprocess` writes to `results/`:
 
 | File | What it is |
@@ -83,6 +101,17 @@ schubfinder run my_data.h5ad --out results/ --metadata cell_info.csv \
 | `umap.png` | 2-D maps coloured by cluster, cell type, sample and condition |
 | `cluster_markers.csv` | Top marker genes of each cluster |
 | `cell_type_composition.csv` | Number of cells of each type in each sample |
+
+The biomarker step adds:
+
+| File | What it is |
+| --- | --- |
+| `de_results.csv` | Every tested gene in every cell type: fold change, p-values, AUC, biomarker score and ranks |
+| `biomarkers.csv` | Top biomarkers per cell type (and whether each is also a disease-module hub) |
+| `marker_panels.csv` | LASSO panel genes, weights and bootstrap selection frequency |
+| `panel_performance.csv` | Panel ROC-AUC, sensitivity and specificity on held-out donors |
+| `modules.csv` | Co-expression modules per cell type, their link to disease and their top hub genes |
+| `module_genes.csv` | Each gene's module and module membership (kME) |
 
 Run `schubfinder <command> --help` to see all options.
 

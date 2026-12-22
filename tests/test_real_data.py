@@ -101,3 +101,51 @@ def test_pbmc3k_full_run_with_celltypist(tmp_path):
     b_ct = a.obs["celltypist_majority"].astype(str).str.contains("B cells")
     assert (a.obs.loc[b_ct, "marker_label"] == "B cell").mean() > 0.8
     assert (tmp_path / "umap.png").exists()
+
+
+KANG_URL = "https://exampledata.scverse.org/pertpy/kang_2018.h5ad"
+INTERFERON_GENES = {"ISG15", "IFI6", "IFIT1", "IFIT3", "MX1", "ISG20", "IFITM3", "LY6E", "IFI44L", "RSAD2", "OAS1"}
+
+
+@pytest.mark.network
+def test_kang2018_interferon_response(tmp_path):
+    """Real case-control design: PBMCs from 8 lupus patients, each with and without
+    interferon-beta stimulation (Kang et al. 2018, Nat Biotechnol 36:89-94). The known
+    response is the interferon-stimulated gene program, strongest in monocytes."""
+    import urllib.request
+    from pathlib import Path
+
+    import anndata as ad
+
+    cache = Path.home() / ".cache" / "schubfinder"
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / "kang_2018.h5ad"
+    if not path.exists():
+        try:
+            urllib.request.urlretrieve(KANG_URL, path)
+        except Exception as err:  # noqa: BLE001
+            path.unlink(missing_ok=True)
+            pytest.skip(f"Kang 2018 download unavailable: {err.__class__.__name__}")
+    adata = ad.read_h5ad(path)
+    adata.obs["sample"] = adata.obs["replicate"].astype(str) + "_" + adata.obs["label"].astype(str)
+    keep = adata.obs["cell_type"].isin(["CD14+ Monocytes", "B cells"])
+    adata = adata[keep].copy()
+
+    pre = preprocess(adata, sample_key="sample", condition_key="label", qc=QCParams(remove_doublets=False))
+    a = pre.adata
+    a.obs["cell_type"] = a.obs["cell_type"].astype(str)
+    from schubfinder import find_biomarkers
+    from schubfinder.integrate import integrate
+
+    integrate(a, batch_key="sample", n_comps=30)
+    # Same donors in both conditions: adjust for donor (paired design).
+    res = find_biomarkers(a, out_dir=tmp_path, covariates=["replicate"], n_bootstrap=10, n_module_genes=1000)
+    assert a.uns["schubfinder"]["de"]["reference"] == "ctrl"
+    assert set(res.de["method"]) == {"pseudobulk DESeq2"}
+    mono = res.biomarkers[res.biomarkers["cell_type"] == "CD14+ Monocytes"]
+    assert len(set(mono["gene"].head(20)) & INTERFERON_GENES) >= 4, mono["gene"].head(20).tolist()
+    perf = res.panel_metrics.set_index("cell_type")
+    assert perf.loc["CD14+ Monocytes", "roc_auc_heldout_donors"] > 0.9
+    mods = res.modules[(res.modules["cell_type"] == "CD14+ Monocytes") & res.modules["disease_module"]]
+    hubs = set(", ".join(mods["top_hubs"]).split(", "))
+    assert hubs & INTERFERON_GENES, mods

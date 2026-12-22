@@ -30,6 +30,7 @@ dependencies = [
     "igraph>=0.10",
     "leidenalg>=0.10",
     "celltypist>=1.6",
+    "pydeseq2>=0.4",
 ]
 
 [project.optional-dependencies]

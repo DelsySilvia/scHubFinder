@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# scHubFinder outputs and downloaded example data
+data/
+results/
+*.h5ad

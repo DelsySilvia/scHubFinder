@@ -1,0 +1,66 @@
+"""Shared test data: a small simulated dataset with known bad cells.
+
+The simulation mimics a case-control study (2 conditions x 3 donors) with three cell
+types, plus planted low-quality cells (few counts, high mitochondrial share) so the
+QC tests can check that exactly those are caught.
+"""
+
+from __future__ import annotations
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+from scipy import sparse
+
+N_GENES = 1200
+CELLS_PER_SAMPLE = 250
+SAMPLES = {"ctrl_1": "control", "ctrl_2": "control", "ctrl_3": "control",
+           "dis_1": "disease", "dis_2": "disease", "dis_3": "disease"}
+FRACTION_BAD = 0.04
+
+
+def _gene_names(species: str = "human") -> list[str]:
+    mt = [f"MT-GENE{i}" for i in range(13)]
+    ribo = [f"RPL{i}" for i in range(1, 21)] + [f"RPS{i}" for i in range(1, 21)]
+    hb = ["HBA1", "HBA2", "HBB", "HBP1", "HBEGF"]
+    other = [f"GENE{i}" for i in range(N_GENES - len(mt) - len(ribo) - len(hb))]
+    names = mt + ribo + hb + other
+    if species == "mouse":
+        names = [n[0] + n[1:].lower() if not n.startswith("MT-") else "mt-" + n[3:].capitalize() for n in names]
+    return names
+
+
+def simulate(seed: int = 0, species: str = "human") -> ad.AnnData:
+    rng = np.random.default_rng(seed)
+    names = _gene_names(species)
+    n_mt = 13
+    base = rng.gamma(0.6, 1.0, size=N_GENES)
+    base[:n_mt] *= 8  # mitochondrial genes are highly expressed
+    programs = [base * rng.lognormal(0, 0.8, size=N_GENES) for _ in range(3)]
+
+    blocks, obs = [], []
+    for sample, condition in SAMPLES.items():
+        depth = rng.lognormal(np.log(2500), 0.35, size=CELLS_PER_SAMPLE)
+        cell_type = rng.integers(0, 3, size=CELLS_PER_SAMPLE)
+        mu = np.stack([programs[t] for t in cell_type])
+        if condition == "disease":
+            mu[:, 100:120] *= 3  # disease-responsive genes
+        mu = mu / mu.sum(1, keepdims=True) * depth[:, None]
+        bad = rng.random(CELLS_PER_SAMPLE) < FRACTION_BAD
+        # Broken cells: lose most cytoplasmic RNA, keep mitochondrial RNA.
+        mu[bad, n_mt:] *= 0.05
+        mu[bad, :n_mt] *= 1.5
+        r = 5.0
+        counts = rng.negative_binomial(r, r / (r + mu))
+        blocks.append(sparse.csr_matrix(counts.astype(np.float32)))
+        obs.append(pd.DataFrame({
+            "sample": sample,
+            "condition": condition,
+            "true_cell_type": pd.Categorical([f"type_{t}" for t in cell_type]),
+            "planted_bad": bad,
+        }, index=[f"{sample}_cell{i}" for i in range(CELLS_PER_SAMPLE)]))
+
+    adata = ad.AnnData(X=sparse.vstack(blocks).tocsr(), obs=pd.concat(obs), var=pd.DataFrame(index=names))
+    adata.obs["sample"] = adata.obs["sample"].astype("category")
+    adata.obs["condition"] = adata.obs["condition"].astype("category")
+    return adata

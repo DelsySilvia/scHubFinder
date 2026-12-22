@@ -112,7 +112,6 @@ def test_kang2018_interferon_response(tmp_path):
     """Real case-control design: PBMCs from 8 lupus patients, each with and without
     interferon-beta stimulation (Kang et al. 2018, Nat Biotechnol 36:89-94). The known
     response is the interferon-stimulated gene program, strongest in monocytes."""
-    import urllib.request
     from pathlib import Path
 
     import anndata as ad
@@ -121,11 +120,13 @@ def test_kang2018_interferon_response(tmp_path):
     cache.mkdir(parents=True, exist_ok=True)
     path = cache / "kang_2018.h5ad"
     if not path.exists():
+        # Fetched with pooch, as pertpy (the dataset's scverse distributor) does.
+        pooch = pytest.importorskip("pooch")
         try:
-            urllib.request.urlretrieve(KANG_URL, path)
+            pooch.retrieve(KANG_URL, known_hash=None, fname=path.name, path=cache, progressbar=False)
         except Exception as err:  # noqa: BLE001
             path.unlink(missing_ok=True)
-            pytest.skip(f"Kang 2018 download unavailable: {err.__class__.__name__}")
+            pytest.skip(f"Kang 2018 download unavailable: {err!r}")
     adata = ad.read_h5ad(path)
     adata.obs["sample"] = adata.obs["replicate"].astype(str) + "_" + adata.obs["label"].astype(str)
     keep = adata.obs["cell_type"].isin(["CD14+ Monocytes", "B cells"])

@@ -147,7 +147,7 @@ def main(key: str, out_dir: str, truth_dir: str, cache_dir: str) -> None:
     tool = de.groupby("gene")["biomarker_score"].max()
     tested = set(tool.index) & set(standard.index)
 
-    ot = pd.read_csv(Path(truth_dir) / f"opentargets_{cfg['disease']}.csv")
+    ot = pd.read_csv(Path(truth_dir) / f"opentargets_{cfg['disease']}.csv.gz")
     truth = {
         "expression_top100": set(ot.sort_values("rna_expression", ascending=False)["gene"].head(100)),
         "overall_top100": set(ot.sort_values("overall", ascending=False)["gene"].head(100)),

@@ -206,3 +206,16 @@ def test_geo_editor_table():
     assert table["group"].tolist() == ["control", "SLE", "SLE"]
     assert table.loc["GSM901", "description"] == "disease: SLE"
     assert table["counts file"].tolist() == ["10x matrix folder", "10x .h5 file", "no readable count file"]
+
+
+def test_shared_gene_file_and_control_names():
+    files = pd.Series({"GSM1": ["https://x/samples/GSM1_barcodes.tsv.gz", "https://x/samples/GSM1_matrix.mtx.gz"],
+                       "GSM2": ["https://x/samples/GSM2.h5"]})
+    out = geo.add_shared_gene_file(files, ["https://x/geo/series/GSE1_RAW.tar", "https://x/geo/series/GSE1_genes.tsv.gz"])
+    assert out["GSM1"][-1].endswith("GSE1_genes.tsv.gz") and geo.describe_sample_files(out["GSM1"]) == "10x matrix folder"
+    assert out["GSM2"] == ["https://x/samples/GSM2.h5"]
+    # "HD" (healthy donor) is read as a control; an experiment ID is not taken for the condition
+    t = _table([f"s{i}" for i in range(6)],
+               [[f"groups: {g}", f"exp id: {e}"] for g, e in zip(["SLE", "HD"] * 3, "aabbcc")])
+    g = geo.suggest_groups(t)
+    assert g.source == 'characteristic "groups"' and g.reference == "HD"

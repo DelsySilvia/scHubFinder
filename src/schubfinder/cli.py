@@ -8,7 +8,7 @@ import sys
 
 from . import __version__
 from .normalize import NormalizeParams
-from .pipeline import preprocess
+from .pipeline import cluster_and_annotate, find_biomarkers, preprocess
 from .qc import QCParams
 
 
@@ -35,7 +35,92 @@ def build_parser() -> argparse.ArgumentParser:
     pre.add_argument("--n-hvg", type=int, default=2000, help="Number of highly variable genes (default 2000)")
     pre.add_argument("--seed", type=int, default=0, help="Random seed")
     pre.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+    clu = sub.add_parser("cluster", help="Batch correction, clustering and cell-type labels on preprocessed data.")
+    clu.add_argument("data", help="preprocessed.h5ad from 'schubfinder preprocess'")
+    clu.add_argument("--out", required=True, help="Output folder")
+    _add_cluster_args(clu)
+
+    run = sub.add_parser("run", help="preprocess + cluster in one go.")
+    run.add_argument("data", help="Data file or 10x folder")
+    run.add_argument("--out", required=True, help="Output folder")
+    run.add_argument("--metadata", help="Per-cell metadata table (CSV/TSV, first column = cell barcode)")
+    run.add_argument("--sample-key", help="Metadata column with the sample/donor ID")
+    run.add_argument("--condition-key", help="Metadata column with the condition (e.g. disease/control)")
+    run.add_argument("--no-doublets", action="store_true", help="Skip doublet detection")
+    run.add_argument("--n-hvg", type=int, default=2000, help="Number of highly variable genes (default 2000)")
+    _add_cluster_args(run)
+    _add_biomarker_args(run, with_keys=False)
+
+    bio = sub.add_parser("biomarkers", help="Disease-vs-control biomarkers and co-expression hub genes per cell type.")
+    bio.add_argument("data", help="clustered.h5ad from 'schubfinder cluster' or 'run'")
+    bio.add_argument("--out", required=True, help="Output folder")
+    _add_biomarker_args(bio, with_keys=True)
+    bio.add_argument("--seed", type=int, default=0, help="Random seed")
+    bio.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
     return parser
+
+
+def _add_biomarker_args(p: argparse.ArgumentParser, with_keys: bool) -> None:
+    if with_keys:
+        p.add_argument("--condition-key", help="Condition column (default: the one given to preprocess)")
+        p.add_argument("--sample-key", help="Sample/donor column (default: the one given to preprocess)")
+    p.add_argument("--reference", help="Control level of the condition (guessed from names like 'control')")
+    p.add_argument("--covariates", nargs="*", help="Sample-level columns to adjust for (e.g. sex age)")
+    p.add_argument("--alpha", type=float, default=0.05, help="False discovery rate cut-off (default 0.05)")
+    p.add_argument("--n-top", type=int, default=20, help="Biomarkers reported per cell type (default 20)")
+    p.add_argument("--n-bootstrap", type=int, default=50, help="Donor bootstrap rounds for the panel (default 50)")
+    p.add_argument("--no-panel", action="store_true", help="Skip LASSO marker panel")
+    p.add_argument("--no-modules", action="store_true", help="Skip co-expression modules")
+    p.add_argument("--metacell-size", type=int, default=25, help="Cells per metacell (default 25)")
+
+
+def _biomarker_kwargs(args) -> dict:
+    return dict(reference=args.reference, covariates=args.covariates, alpha=args.alpha, n_top=args.n_top,
+                n_bootstrap=args.n_bootstrap, panel=not args.no_panel, modules=not args.no_modules,
+                metacell_size=args.metacell_size, random_state=args.seed)
+
+
+def _print_biomarkers(res) -> None:
+    if len(res.biomarkers):
+        print("Top biomarkers per cell type:")
+        for (ct, comp), sub in res.biomarkers.groupby(["cell_type", "comparison"]):
+            print(f"  {ct} ({comp}): {', '.join(sub['gene'].head(10))}")
+    else:
+        print("No significant biomarkers at this false discovery rate.")
+    if len(res.modules) and res.modules["disease_module"].any():
+        print("Disease-associated co-expression modules (top hub genes):")
+        for _, row in res.modules[res.modules["disease_module"]].iterrows():
+            print(f"  {row['cell_type']} {row['module']} ({row['direction']}): {row['top_hubs']}")
+    for name, path in res.files.items():
+        print(f"{name}: {path}")
+
+
+def _add_cluster_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--batch-key", help="Column to batch-correct on (default: the sample column)")
+    p.add_argument("--integration", choices=["harmony", "none"], default="harmony")
+    p.add_argument("--n-pcs", type=int, default=50, help="Principal components (default 50)")
+    p.add_argument("--resolution", type=float, default=1.0, help="Leiden resolution; higher = more clusters")
+    p.add_argument("--n-neighbors", type=int, default=15, help="Neighbours per cell (default 15)")
+    p.add_argument("--cell-type-key", help="Use this existing column as cell-type labels")
+    p.add_argument("--celltypist-model", help="CellTypist model name (e.g. Immune_All_Low.pkl) or .pkl file")
+    p.add_argument("--markers", help="Marker genes: JSON {type: [genes]} or CSV/TSV with columns cell_type, gene")
+    p.add_argument("--seed", type=int, default=0, help="Random seed")
+    p.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+
+def _cluster_kwargs(args) -> dict:
+    return dict(
+        batch_key=args.batch_key,
+        integration=args.integration,
+        n_comps=args.n_pcs,
+        resolution=args.resolution,
+        n_neighbors=args.n_neighbors,
+        cell_type_key=args.cell_type_key,
+        celltypist_model=args.celltypist_model,
+        markers=args.markers,
+        random_state=args.seed,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,6 +154,40 @@ def main(argv: list[str] | None = None) -> int:
         print(result.qc_summary.to_string())
         for name, path in result.files.items():
             print(f"{name}: {path}")
+    elif args.command in ("cluster", "run"):
+        try:
+            data = args.data
+            if args.command == "run":
+                pre = preprocess(
+                    args.data,
+                    out_dir=args.out,
+                    sample_key=args.sample_key,
+                    condition_key=args.condition_key,
+                    metadata=args.metadata,
+                    qc=QCParams(sample_key=args.sample_key, remove_doublets=not args.no_doublets,
+                                random_state=args.seed),
+                    normalization=NormalizeParams(n_top_genes=args.n_hvg, batch_key=args.sample_key),
+                )
+                print(pre.qc_summary.to_string())
+                data = pre.adata
+            result = cluster_and_annotate(data, out_dir=args.out, **_cluster_kwargs(args))
+            print("Cells per cell type and sample:")
+            print(result.qc_summary.to_string())
+            for name, path in result.files.items():
+                print(f"{name}: {path}")
+            if args.command == "run" and args.condition_key:
+                _print_biomarkers(find_biomarkers(result.adata, out_dir=args.out, **_biomarker_kwargs(args)))
+        except (FileNotFoundError, KeyError, ValueError) as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+    elif args.command == "biomarkers":
+        try:
+            res = find_biomarkers(args.data, out_dir=args.out, condition_key=args.condition_key,
+                                  sample_key=args.sample_key, **_biomarker_kwargs(args))
+        except (FileNotFoundError, KeyError, ValueError) as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+        _print_biomarkers(res)
     return 0
 
 

@@ -26,11 +26,16 @@ dependencies = [
     "scikit-learn>=1.3",
     "scikit-misc>=0.3",
     "scikit-image>=0.21",  # needed by Scrublet doublet detection
+    "harmonypy>=0.0.10",
+    "igraph>=0.10",
+    "leidenalg>=0.10",
+    "celltypist>=1.6",
+    "pydeseq2>=0.4",
 ]
 
 [project.optional-dependencies]
 loom = ["loompy>=3.0"]
-test = ["pytest>=7.4"]
+test = ["pytest>=7.4", "pooch>=1.7"]
 
 [project.scripts]
 schubfinder = "schubfinder.cli:main"

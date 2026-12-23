@@ -114,7 +114,7 @@ def test_load_samples_offline(tmp_path, monkeypatch):
     for i, s in enumerate(samples):
         gsm = f"GSM{900 + i}"
         part = sim[sim.obs["sample"] == s].copy()
-        part.obs_names = [n.split("_cell")[-1] for n in part.obs_names]
+        part.obs_names = [n.split("_")[-1] for n in part.obs_names]  # e.g. "cell12", like a real barcode
         _write_10x(part, remote, gsm)
         titles.append(s)
         chars.append([f"disease: {part.obs['condition'].iloc[0]}"])

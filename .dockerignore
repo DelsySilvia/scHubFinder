@@ -1,0 +1,9 @@
+.git
+.github
+.pytest_cache
+**/__pycache__
+data
+results
+tests
+*.h5ad
+deploy

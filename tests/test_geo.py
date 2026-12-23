@@ -117,7 +117,7 @@ def test_load_samples_offline(tmp_path, monkeypatch):
         part.obs_names = [n.split("_")[-1] for n in part.obs_names]  # e.g. "cell12", like a real barcode
         _write_10x(part, remote, gsm)
         titles.append(s)
-        chars.append([f"disease: {part.obs['condition'].iloc[0]}"])
+        chars.append([f"disease: {part.obs['condition'].iloc[0]}", "lung section/portion: lower lobe"])
         files.append([f"https://ftp.ncbi.nlm.nih.gov/geo/samples/{gsm}_{k}"
                       for k in ("barcodes.tsv.gz", "features.tsv.gz", "matrix.mtx.gz")])
 
@@ -158,6 +158,8 @@ def test_load_samples_offline(tmp_path, monkeypatch):
         "GSM900": "control", "GSM901": "control", "GSM903": "disease", "GSM904": "disease"}
     assert "counts" in adata.layers
     assert adata.obs_names[0].startswith("GSM900_")
+    assert "lung section_portion" in adata.obs  # "/" can't be stored in .h5ad files
+    adata.write_h5ad(tmp_path / "combined.h5ad")
 
     # A second load uses the cache: no new downloads.
     n = len(calls)

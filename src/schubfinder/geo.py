@@ -445,7 +445,7 @@ def load_samples(
         a.obs["geo_title"] = row["title"]
         for col in table.columns:
             if col.startswith("ch:") and pd.notna(row[col]):
-                a.obs[col[3:]] = str(row[col])
+                a.obs[re.sub(r"[/\\]", "_", col[3:])] = str(row[col])  # "/" is not allowed in .h5ad keys
         if groups is not None:
             a.obs[group_key] = str(groups.get(gsm)) if pd.notna(groups.get(gsm)) else pd.NA
         parts.append(a)

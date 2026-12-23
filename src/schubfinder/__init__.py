@@ -15,7 +15,10 @@ from .normalize import NormalizeParams, run_normalization
 from .biomarker import biomarker_scores, select_panel, top_biomarkers
 from .coexpression import find_modules
 from .de import DEParams, differential_expression
-from .pipeline import cluster_and_annotate, find_biomarkers, preprocess
+from .enrichment import gsea_prerank, load_gene_sets, over_representation
+from .network import centralities, consensus_hubs, fetch_string_network
+from .pipeline import cluster_and_annotate, find_biomarkers, interpret, preprocess
+from .report import build_report
 from .qc import QCParams, plot_qc, run_qc
 
 try:
@@ -24,6 +27,14 @@ except PackageNotFoundError:  # pragma: no cover - running from a source checkou
     __version__ = "0.0.0"
 
 __all__ = [
+    "build_report",
+    "centralities",
+    "consensus_hubs",
+    "fetch_string_network",
+    "gsea_prerank",
+    "interpret",
+    "load_gene_sets",
+    "over_representation",
     "DEParams",
     "biomarker_scores",
     "differential_expression",

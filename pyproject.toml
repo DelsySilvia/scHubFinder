@@ -31,11 +31,15 @@ dependencies = [
     "leidenalg>=0.10",
     "celltypist>=1.6",
     "pydeseq2>=0.4",
+    "networkx>=3.0",
+    "gseapy>=1.1",
+    "requests>=2.28",
 ]
 
 [project.optional-dependencies]
 loom = ["loompy>=3.0"]
-test = ["pytest>=7.4", "pooch>=1.7"]
+app = ["streamlit>=1.35"]
+test = ["pytest>=7.4", "pooch>=1.7", "streamlit>=1.35"]
 
 [project.scripts]
 schubfinder = "schubfinder.cli:main"

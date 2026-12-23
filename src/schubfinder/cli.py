@@ -8,7 +8,8 @@ import sys
 
 from . import __version__
 from .normalize import NormalizeParams
-from .pipeline import cluster_and_annotate, find_biomarkers, preprocess
+from .pipeline import cluster_and_annotate, find_biomarkers, interpret, preprocess
+from .report import build_report
 from .qc import QCParams
 
 
@@ -51,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--n-hvg", type=int, default=2000, help="Number of highly variable genes (default 2000)")
     _add_cluster_args(run)
     _add_biomarker_args(run, with_keys=False)
+    _add_interpret_args(run)
 
     bio = sub.add_parser("biomarkers", help="Disease-vs-control biomarkers and co-expression hub genes per cell type.")
     bio.add_argument("data", help="clustered.h5ad from 'schubfinder cluster' or 'run'")
@@ -58,7 +60,42 @@ def build_parser() -> argparse.ArgumentParser:
     _add_biomarker_args(bio, with_keys=True)
     bio.add_argument("--seed", type=int, default=0, help="Random seed")
     bio.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+    itp = sub.add_parser("interpret", help="Hub genes (protein network) and pathways from a results folder.")
+    itp.add_argument("out", help="Results folder written by 'biomarkers' or 'run'")
+    _add_interpret_args(itp)
+    itp.add_argument("--seed", type=int, default=0, help="Random seed")
+    itp.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+    app = sub.add_parser("app", help="Open the point-and-click web app in your browser.")
+    app.add_argument("--port", type=int, default=8501, help="Port (default 8501)")
+    app.add_argument("--max-upload-mb", type=int, default=4000, help="Largest file the app accepts (default 4000 MB)")
+
+    rep = sub.add_parser("report", help="Rebuild report.html from a results folder.")
+    rep.add_argument("out", help="Results folder")
+    rep.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
     return parser
+
+
+def _add_interpret_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--species", choices=["human", "mouse"], help="Default: guessed from gene names")
+    p.add_argument("--string-score", type=int, default=700, help="STRING minimum combined score 0-1000 (default 700)")
+    p.add_argument("--edge-list", help="Offline interaction file (CSV/TSV: gene_a, gene_b, score) instead of STRING")
+    p.add_argument("--gene-sets", nargs="*", default=None,
+                   help="Enrichr library names/prefixes or .gmt files (default: MSigDB_Hallmark Reactome "
+                        "GO_Biological_Process)")
+    p.add_argument("--no-network", action="store_true", help="Skip protein network hub genes")
+    p.add_argument("--no-enrichment", action="store_true", help="Skip pathway enrichment")
+    p.add_argument("--no-gsea", action="store_true", help="Only over-representation, no GSEA")
+
+
+def _interpret_kwargs(args) -> dict:
+    kw = dict(species=args.species, required_score=args.string_score, edge_list=args.edge_list,
+              network=not args.no_network, enrichment=not args.no_enrichment, gsea=not args.no_gsea,
+              random_state=args.seed)
+    if args.gene_sets:
+        kw["gene_sets"] = args.gene_sets
+    return kw
 
 
 def _add_biomarker_args(p: argparse.ArgumentParser, with_keys: bool) -> None:
@@ -123,8 +160,25 @@ def _cluster_kwargs(args) -> dict:
     )
 
 
+def launch_app(port: int = 8501, max_upload_mb: int = 4000) -> int:
+    """Start the Streamlit app (needs: pip install 'schubfinder[app]')."""
+    import importlib.util
+    import subprocess
+    from pathlib import Path
+
+    if importlib.util.find_spec("streamlit") is None:
+        print("The web app needs Streamlit: pip install 'schubfinder[app]'", file=sys.stderr)
+        return 1
+    script = Path(__file__).with_name("app.py")
+    cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
+           "--server.maxUploadSize", str(max_upload_mb), "--browser.gatherUsageStats", "false"]
+    return subprocess.call(cmd)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "app":
+        return launch_app(args.port, args.max_upload_mb)
     logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO, format="%(levelname)s: %(message)s")
 
     if args.command == "preprocess":
@@ -177,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{name}: {path}")
             if args.command == "run" and args.condition_key:
                 _print_biomarkers(find_biomarkers(result.adata, out_dir=args.out, **_biomarker_kwargs(args)))
+                files = interpret(args.out, **_interpret_kwargs(args))
+                print(f"report: {files['report']}")
         except (FileNotFoundError, KeyError, ValueError) as err:
             print(f"Error: {err}", file=sys.stderr)
             return 1
@@ -188,6 +244,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {err}", file=sys.stderr)
             return 1
         _print_biomarkers(res)
+    elif args.command == "interpret":
+        try:
+            files = interpret(args.out, **_interpret_kwargs(args))
+        except (FileNotFoundError, KeyError, ValueError) as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+        for name, path in files.items():
+            print(f"{name}: {path}")
+    elif args.command == "report":
+        print(f"report: {build_report(args.out)}")
     return 0
 
 

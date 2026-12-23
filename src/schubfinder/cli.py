@@ -67,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     itp.add_argument("--seed", type=int, default=0, help="Random seed")
     itp.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
 
+    app = sub.add_parser("app", help="Open the point-and-click web app in your browser.")
+    app.add_argument("--port", type=int, default=8501, help="Port (default 8501)")
+    app.add_argument("--max-upload-mb", type=int, default=4000, help="Largest file the app accepts (default 4000 MB)")
+
     rep = sub.add_parser("report", help="Rebuild report.html from a results folder.")
     rep.add_argument("out", help="Results folder")
     rep.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
@@ -156,8 +160,25 @@ def _cluster_kwargs(args) -> dict:
     )
 
 
+def launch_app(port: int = 8501, max_upload_mb: int = 4000) -> int:
+    """Start the Streamlit app (needs: pip install 'schubfinder[app]')."""
+    import importlib.util
+    import subprocess
+    from pathlib import Path
+
+    if importlib.util.find_spec("streamlit") is None:
+        print("The web app needs Streamlit: pip install 'schubfinder[app]'", file=sys.stderr)
+        return 1
+    script = Path(__file__).with_name("app.py")
+    cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
+           "--server.maxUploadSize", str(max_upload_mb), "--browser.gatherUsageStats", "false"]
+    return subprocess.call(cmd)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "app":
+        return launch_app(args.port, args.max_upload_mb)
     logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO, format="%(levelname)s: %(message)s")
 
     if args.command == "preprocess":

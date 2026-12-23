@@ -3,8 +3,8 @@
 A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq data, for
 **any disease, any tissue and any dataset** (human or mouse).
 
-> Status: early development (week 3 of 4). Everything from loading data to biomarkers, hub
-> genes, pathways and a full HTML report works today. The point-and-click web app follows next.
+> Status: early development (week 3 of 4). The full pipeline, the HTML report and the
+> point-and-click web app work today. Benchmarking, Docker and the archived release follow.
 
 ## What it does so far
 
@@ -74,7 +74,20 @@ Needs Python 3.10 or newer.
 pip install git+https://github.com/delsysilvia/schubfinder.git
 ```
 
-## Use it
+## Use it without code: the web app
+
+```bash
+pip install "schubfinder[app] @ git+https://github.com/delsysilvia/schubfinder.git"
+schubfinder app
+```
+
+Your browser opens the app. Upload your data (or point to a file on your computer, or try
+the built-in example), choose which column holds the condition and which holds the sample,
+and press **Run analysis**. Results appear in tabs, and the report and all tables can be
+downloaded. Everything runs on your own computer; only gene names are sent to STRING and
+Enrichr when the network and pathway steps are switched on.
+
+## Use it from the command line
 
 From the command line:
 

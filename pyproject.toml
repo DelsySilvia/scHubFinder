@@ -38,7 +38,8 @@ dependencies = [
 
 [project.optional-dependencies]
 loom = ["loompy>=3.0"]
-test = ["pytest>=7.4", "pooch>=1.7"]
+app = ["streamlit>=1.35"]
+test = ["pytest>=7.4", "pooch>=1.7", "streamlit>=1.35"]
 
 [project.scripts]
 schubfinder = "schubfinder.cli:main"

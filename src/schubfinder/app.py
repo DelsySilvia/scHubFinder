@@ -82,6 +82,28 @@ def hosting_settings(env: dict | None = None) -> dict:
     return {"hosted": hosted, "max_cells": max_cells}
 
 
+def downsample(adata, n_cells: int, sample_key: str | None = None, seed: int = 0):
+    """Keep ``n_cells`` cells at random, the same share from every sample (``sample_key``,
+    or ``geo_sample``/``sample`` when present), so each sample stays in the analysis."""
+    import numpy as np
+
+    if adata.n_obs <= n_cells:
+        return adata
+    rng = np.random.default_rng(seed)
+    key = sample_key or next((k for k in ("geo_sample", "sample") if k in adata.obs), None)
+    frac = n_cells / adata.n_obs
+    if key is None:
+        keep = rng.choice(adata.n_obs, n_cells, replace=False)
+    else:
+        keep = []
+        for _, idx in adata.obs.groupby(key, observed=True).indices.items():
+            keep.extend(rng.choice(idx, max(1, int(round(len(idx) * frac))), replace=False))
+        keep = np.array(keep)
+        if len(keep) > n_cells:
+            keep = rng.choice(keep, n_cells, replace=False)
+    return adata[np.sort(keep)].copy()
+
+
 def valid_model_name(name: str) -> bool:
     """A CellTypist model is chosen by its published name only, never by a path: a model file
     is a Python pickle, which can run code, so the app must not load one from anywhere else."""
@@ -226,7 +248,12 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
     st.success(f"Loaded {adata.n_obs:,} cells × {adata.n_vars:,} genes.")
     if hosting["max_cells"] and adata.n_obs > hosting["max_cells"]:
         st.error(f"This data set has {adata.n_obs:,} cells, more than the {hosting['max_cells']:,} this server "
-                 "can analyse. Choose fewer samples, or run scHubFinder on your own computer.")
+                 "can analyse. Choose fewer samples, run scHubFinder on your own computer, or analyse a random "
+                 "subset: the same share of cells is kept from every sample, so sample-level comparisons "
+                 "still work, but rare cell types may be missed.")
+        if st.button(f"Analyse a random subset of {hosting['max_cells']:,} cells"):
+            state.adata = downsample(adata, hosting["max_cells"])
+            st.rerun()
         st.stop()
 
     # Step 2: design

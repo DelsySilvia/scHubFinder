@@ -105,6 +105,9 @@ def test_app_hosted_mode(monkeypatch):
     next(b for b in at.button if b.label == "Load example data").click().run()
     assert any("more than the 1,000" in e.value for e in at.error)
     assert not any(b.label == "Run analysis" for b in at.button)
+    next(b for b in at.button if b.label == "Analyse a random subset of 1,000 cells").click().run()
+    assert any("Loaded 1,000 cells" in s.value for s in at.success)
+    assert any(b.label == "Run analysis" for b in at.button)
 
     monkeypatch.setenv("SCHUBFINDER_MAX_CELLS", "100000")
     at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=120)
@@ -113,3 +116,26 @@ def test_app_hosted_mode(monkeypatch):
     next(b for b in at.button if b.label == "Load example data").click().run()
     assert not any(t.label == "Save results in this folder" for t in at.text_input)
     assert any(b.label == "Run analysis" for b in at.button)
+
+
+def test_downsample_keeps_every_sample(sim):
+    from schubfinder.app import downsample
+
+    small = downsample(sim, 300)
+    assert small.n_obs <= 300 and small.n_obs >= 290
+    counts = small.obs["sample"].value_counts()
+    assert len(counts) == sim.obs["sample"].nunique() and counts.min() >= 45
+    assert downsample(sim, 10_000) is sim
+
+
+def test_requirements_match_pyproject():
+    """requirements.txt (used by Streamlit Community Cloud) lists the same packages as pyproject.toml."""
+    tomllib = pytest.importorskip("tomllib")  # Python 3.11+
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
+    expected = set(project["dependencies"]) | set(project["optional-dependencies"]["app"])
+    listed = {line.strip() for line in (root / "requirements.txt").read_text().splitlines()
+              if line.strip() and not line.startswith("#")}
+    assert listed == expected

@@ -14,8 +14,10 @@ jobs:
         os: [ubuntu-latest]
         python-version: ["3.10", "3.12", "3.13"]
         include:
-          - os: windows-latest  # the setup beginners use: Python 3.12 on a Windows laptop
+          - os: windows-latest  # beginners' setup: Python on a Windows laptop
             python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.13"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -64,6 +64,22 @@ def guess_column(columns: list[str], keywords: tuple[str, ...]) -> str | None:
     return None
 
 
+def working_folders(hosted: bool, start: Path | None = None) -> tuple[Path, Path]:
+    """Where the app keeps its working files and, by default, the results.
+
+    On someone's own computer both go next to where the app was started (the folder the
+    Command Prompt or terminal was in): ``schubfinder_work`` for uploaded copies and GEO
+    downloads (reused next time), and ``results``. This keeps large files off the system
+    drive's temporary folder and easy to find. On a public server each visitor gets a
+    private temporary folder instead.
+    """
+    if hosted:
+        work = Path(tempfile.mkdtemp(prefix="schubfinder_"))
+        return work, work / "results"
+    start = Path.cwd() if start is None else Path(start)
+    return start / "schubfinder_work", start / "results"
+
+
 def hosting_settings(env: dict | None = None) -> dict:
     """Settings for running the app as a public web server.
 
@@ -200,7 +216,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
 
     state = st.session_state
     if "workdir" not in state:
-        state.workdir = Path(tempfile.mkdtemp(prefix="schubfinder_"))
+        state.workdir, state.default_results = working_folders(hosting["hosted"])
 
     # Step 1: data
     st.header("1. Your data")
@@ -316,7 +332,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
         network = c.checkbox("Protein network hubs (sends gene names to STRING)", not state.get("example"))
         enrichment = c.checkbox("Pathway analysis (downloads gene sets from Enrichr)", not state.get("example"))
 
-    out_dir = state.workdir / "results"
+    out_dir = state.default_results
     if not hosting["hosted"]:
         out_dir = Path(st.text_input("Save results in this folder", str(out_dir)))
 

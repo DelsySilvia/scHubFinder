@@ -71,3 +71,45 @@ def test_app_page_with_example_data():
     next(b for b in at.button if b.label == "Run analysis").click().run()
     assert not at.exception, at.exception
     assert [t.label for t in at.tabs] == ["Quality control", "Cell types", "Biomarkers", "Hub genes", "Pathways"]
+
+
+def test_hosting_settings_and_model_names():
+    from schubfinder.app import hosting_settings, valid_model_name
+
+    assert hosting_settings({}) == {"hosted": False, "max_cells": 0}
+    assert hosting_settings({"SCHUBFINDER_HOSTED": "1"}) == {"hosted": True, "max_cells": 40000}
+    assert hosting_settings({"SCHUBFINDER_HOSTED": "true", "SCHUBFINDER_MAX_CELLS": "1000"})["max_cells"] == 1000
+    assert valid_model_name("Immune_All_Low.pkl")
+    assert not valid_model_name("/tmp/x/model.pkl")
+    assert not valid_model_name("../model.pkl")
+
+
+def test_app_hosted_mode(monkeypatch):
+    """On a public server, visitors cannot read the server's files or pick where results go,
+    and data sets over the cell limit are refused."""
+    pytest.importorskip("streamlit")
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+
+    import schubfinder.app as app_module
+
+    monkeypatch.setenv("SCHUBFINDER_HOSTED", "1")
+    monkeypatch.setenv("SCHUBFINDER_MAX_CELLS", "1000")
+    at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=120)
+    at.run()
+    assert not at.exception
+    assert "A file or folder on this computer" not in at.radio[0].options
+    assert any("shared public server" in i.value for i in at.info)
+    at.radio[0].set_value("Try example data").run()
+    next(b for b in at.button if b.label == "Load example data").click().run()
+    assert any("more than the 1,000" in e.value for e in at.error)
+    assert not any(b.label == "Run analysis" for b in at.button)
+
+    monkeypatch.setenv("SCHUBFINDER_MAX_CELLS", "100000")
+    at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=120)
+    at.run()
+    at.radio[0].set_value("Try example data").run()
+    next(b for b in at.button if b.label == "Load example data").click().run()
+    assert not any(t.label == "Save results in this folder" for t in at.text_input)
+    assert any(b.label == "Run analysis" for b in at.button)

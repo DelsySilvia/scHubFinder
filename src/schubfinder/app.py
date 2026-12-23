@@ -1,14 +1,15 @@
 """scHubFinder point-and-click web app (Streamlit).
 
-Start it with ``schubfinder app`` (or ``streamlit run`` on this file). It runs entirely on
-the user's own computer: data are not uploaded anywhere, except the gene lists sent to
-STRING and Enrichr when those steps are switched on.
+Start it with ``schubfinder app`` (or ``streamlit run`` on this file). Run locally, data stay
+on the user's own computer, except the gene lists sent to STRING and Enrichr when those
+steps are switched on, and GEO downloads when a GEO accession is used.
 """
 
 from __future__ import annotations
 
 import io
 import logging
+import os
 import tempfile
 import zipfile
 from pathlib import Path
@@ -61,6 +62,50 @@ def guess_column(columns: list[str], keywords: tuple[str, ...]) -> str | None:
             if kw in col.lower():
                 return col
     return None
+
+
+def hosting_settings(env: dict | None = None) -> dict:
+    """Settings for running the app as a public web server.
+
+    Set ``SCHUBFINDER_HOSTED=1`` on a server that strangers use: the option to read files
+    from the server's own disk and the choice of output folder are then hidden, and data
+    sets larger than ``SCHUBFINDER_MAX_CELLS`` cells (default 40,000 when hosted) are refused
+    so one visitor cannot exhaust the server's memory.
+    """
+    env = os.environ if env is None else env
+    hosted = env.get("SCHUBFINDER_HOSTED", "").strip().lower() in ("1", "true", "yes")
+    default_max = "40000" if hosted else "0"
+    try:
+        max_cells = int(env.get("SCHUBFINDER_MAX_CELLS", default_max))
+    except ValueError:
+        max_cells = int(default_max)
+    return {"hosted": hosted, "max_cells": max_cells}
+
+
+def valid_model_name(name: str) -> bool:
+    """A CellTypist model is chosen by its published name only, never by a path: a model file
+    is a Python pickle, which can run code, so the app must not load one from anywhere else."""
+    import re
+
+    return bool(re.fullmatch(r"[A-Za-z0-9_]+\.pkl", name.strip()))
+
+
+def geo_editor_table(samples: pd.DataFrame, groups: pd.Series) -> pd.DataFrame:
+    """The table shown for a GEO series: one row per sample, a tick box to include it, its
+    suggested group (editable), title, characteristics and how its counts would be read."""
+    from schubfinder.geo import describe_sample_files
+
+    chars = [c for c in samples.columns if c.startswith("ch:")]
+    table = pd.DataFrame(index=samples.index)
+    readable = samples["files"].map(describe_sample_files)
+    table["include"] = ~readable.isin(["no readable count file", "several tables (unclear)"])
+    table["group"] = groups.reindex(samples.index).astype("string").fillna("")
+    table["title"] = samples["title"]
+    table["description"] = samples[chars].apply(
+        lambda r: "; ".join(f"{c[3:]}: {v}" for c, v in r.items() if pd.notna(v)), axis=1) if chars else ""
+    table["counts file"] = readable
+    table.index.name = "sample"
+    return table
 
 
 def zip_folder(folder: Path) -> bytes:
@@ -124,14 +169,23 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
     st.caption(f"Biomarkers and hub genes from single-cell RNA-seq, for any disease and tissue · v{__version__}")
     logging.basicConfig(level=logging.INFO)
 
+    hosting = hosting_settings()
+    if hosting["hosted"]:
+        st.info("This is a shared public server. Data you upload are kept only for your session, on this "
+                "server, and deleted when it restarts. Studies up to "
+                f"{hosting['max_cells']:,} cells can be analysed here; for larger ones, install scHubFinder "
+                "on your own computer. One analysis runs at a time, so you may have to wait.")
+
     state = st.session_state
     if "workdir" not in state:
         state.workdir = Path(tempfile.mkdtemp(prefix="schubfinder_"))
 
     # Step 1: data
     st.header("1. Your data")
-    source = st.radio("Where is the data?", ["Upload a file", "A file or folder on this computer", "Try example data"],
-                      horizontal=True)
+    sources = ["Upload a file", "GEO accession", "A file or folder on this computer", "Try example data"]
+    if hosting["hosted"]:
+        sources.remove("A file or folder on this computer")
+    source = st.radio("Where is the data?", sources, horizontal=True)
     if source == "Upload a file":
         up = st.file_uploader("Counts file (.h5ad, 10x .h5, .loom, .csv/.tsv, or a .zip of a 10x folder)",
                               type=_UPLOAD_SUFFIXES)
@@ -146,6 +200,8 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                 state.adata = load_data(path, metadata=meta)
             except (DataFormatError, ValueError, FileNotFoundError) as err:
                 st.error(str(err))
+    elif source == "GEO accession":
+        _geo_section(st, state)
     elif source == "A file or folder on this computer":
         path = st.text_input("Full path to the file or 10x folder")
         meta = st.text_input("Optional: full path to a cell information table")
@@ -168,6 +224,10 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
     if adata is None:
         st.stop()
     st.success(f"Loaded {adata.n_obs:,} cells × {adata.n_vars:,} genes.")
+    if hosting["max_cells"] and adata.n_obs > hosting["max_cells"]:
+        st.error(f"This data set has {adata.n_obs:,} cells, more than the {hosting['max_cells']:,} this server "
+                 "can analyse. Choose fewer samples, or run scHubFinder on your own computer.")
+        st.stop()
 
     # Step 2: design
     st.header("2. Study design")
@@ -204,6 +264,10 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                        horizontal=True)
         if how.startswith("CellTypist"):
             celltypist_model = st.text_input("Model name (see celltypist.org/models)", "Immune_All_Low.pkl")
+            if not valid_model_name(celltypist_model):
+                st.error("Type a model name from the CellTypist list, such as Immune_All_Low.pkl "
+                         "(letters, numbers and underscores, ending in .pkl).")
+                st.stop()
         elif how.startswith("My marker"):
             mk = st.file_uploader("Marker genes: JSON {cell type: [genes]} or CSV with columns cell_type, gene",
                                   type=["json", "csv", "tsv"])
@@ -225,7 +289,9 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
         network = c.checkbox("Protein network hubs (sends gene names to STRING)", not state.get("example"))
         enrichment = c.checkbox("Pathway analysis (downloads gene sets from Enrichr)", not state.get("example"))
 
-    out_dir = Path(st.text_input("Save results in this folder", str(state.workdir / "results")))
+    out_dir = state.workdir / "results"
+    if not hosting["hosted"]:
+        out_dir = Path(st.text_input("Save results in this folder", str(out_dir)))
 
     if st.button("Run analysis", type="primary"):
         settings = dict(
@@ -238,15 +304,21 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
             network=network, enrichment=enrichment,
             metacell_size=10 if state.get("example") else 25,
         )
+        lock = _run_lock()
         with st.status("Running…", expanded=True) as status:
             def progress(step, text):
                 status.write(f"Step {step} of 4: {text}")
+            if not lock.acquire(blocking=False):
+                status.write("Another analysis is running on this server; yours will start when it ends.")
+                lock.acquire()
             try:
                 run_pipeline(adata.copy(), out_dir, settings, progress)
             except Exception as err:  # noqa: BLE001 - show any failure in the page
                 status.update(label="Stopped with an error", state="error")
                 st.exception(err)
                 st.stop()
+            finally:
+                lock.release()
             status.update(label="Done", state="complete")
         state.results = out_dir
 
@@ -257,6 +329,72 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
 
 
 _P_COLUMNS = ("p_value", "p_adj", "rra_p", "fdr", "wilcoxon_p")
+
+
+def _run_lock():  # pragma: no cover - UI only
+    """One lock shared by every visitor, so analyses run one after another."""
+    import threading
+
+    import streamlit as st
+
+    @st.cache_resource
+    def _lock():
+        return threading.Lock()
+
+    return _lock()
+
+
+def _geo_section(st, state) -> None:  # pragma: no cover - UI only
+    from schubfinder import geo
+
+    acc = st.text_input("GEO series accession", placeholder="GSE123456",
+                        help="The GSE number from the paper or from https://www.ncbi.nlm.nih.gov/geo/")
+    if acc and st.button("Look up samples"):
+        try:
+            with st.spinner("Reading the study from GEO..."):
+                state.geo_series = geo.fetch_series(acc)
+            state.geo_suggestion = geo.suggest_groups(state.geo_series.samples)
+        except geo.GEOError as err:
+            st.error(str(err))
+            state.pop("geo_series", None)
+    series = state.get("geo_series")
+    if series is None:
+        return
+    st.subheader(f"{series.accession}: {series.title}")
+    with st.expander("Study summary"):
+        st.write(series.summary)
+    sug = state.geo_suggestion
+    note = {"high": st.success, "medium": st.warning, "low": st.error}[sug.confidence]
+    note(f"Automatic grouping, confidence {sug.confidence}. {sug.reason}")
+    st.caption("Tick the samples to analyse and check or type each one's group (for example 'control' and "
+               "'disease'). Samples with the same group name are compared together.")
+    table = geo_editor_table(series.samples, sug.groups)
+    edited = st.data_editor(
+        table, key=f"geo_editor_{series.accession}",
+        disabled=["title", "description", "counts file"],
+        column_config={"include": st.column_config.CheckboxColumn("include"),
+                       "group": st.column_config.TextColumn("group")},
+    )
+    chosen = edited[edited["include"]]
+    sizes = chosen["group"].replace("", "(no group)").value_counts()
+    st.caption(f"{len(chosen)} samples chosen: " + ", ".join(f"{k}: {v}" for k, v in sizes.items()))
+    unreadable = chosen[chosen["counts file"] == "no readable count file"]
+    if not unreadable.empty:
+        st.warning("These samples have no count file this tool can read on GEO (often the counts are in one "
+                   "combined file for the whole study): " + ", ".join(unreadable.index))
+    if len(chosen) and st.button("Download and load"):
+        bar = st.progress(0.0, text="Starting download...")
+
+        def progress(i, n, gsm):
+            bar.progress((i - 1) / n, text=f"Downloading and reading {gsm} ({i} of {n})...")
+
+        try:
+            groups = chosen["group"].replace("", pd.NA)
+            state.adata = geo.load_samples(series, list(chosen.index), groups, group_key="condition",
+                                           cache_dir=state.workdir / "geo" / series.accession, progress=progress)
+            bar.progress(1.0, text="Done.")
+        except Exception as err:  # noqa: BLE001 - shown to the user
+            st.error(f"Could not load the samples: {err}")
 
 
 def _table(df: pd.DataFrame, cols: list[str] | None = None) -> None:  # pragma: no cover - UI only

@@ -24,3 +24,15 @@ jobs:
           pip install -e ".[test]"
       - name: Run tests (includes the PBMC 3k real-data download)
         run: pytest -v -rs
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the web-server container
+        run: docker build -t schubfinder .
+      - name: Start it and check that the app answers
+        run: |
+          docker run -d --name app -p 7860:7860 schubfinder
+          for i in $(seq 1 30); do curl -sf http://localhost:7860/_stcore/health && exit 0; sleep 2; done
+          docker logs app; exit 1

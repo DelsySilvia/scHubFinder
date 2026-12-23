@@ -3,8 +3,9 @@
 A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq data, for
 **any disease, any tissue and any dataset** (human or mouse).
 
-> Status: early development (week 3 of 4). The full pipeline, the HTML report and the
-> point-and-click web app work today. Benchmarking, Docker and the archived release follow.
+> Status: early development (week 3 of 4). The full pipeline, the HTML report, the
+> point-and-click web app, GEO import and the Docker container work today. Benchmarking
+> and the archived release follow.
 
 ## What it does so far
 
@@ -14,6 +15,11 @@ A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq d
    * `.loom`
    * plain count tables (`.csv`, `.tsv`, also `.gz`), genes as rows or as columns
    * Seurat `.rds`: the tool explains how to convert it to `.h5ad` first
+
+   Or type a **GEO accession** (for example `GSE266383`): the tool reads the study's samples
+   from NCBI GEO, suggests which are cases and which are controls, lets you tick the
+   samples and correct the groups, then downloads and combines their count files (10x
+   matrix folders, 10x `.h5`, `.h5ad` or count tables, one set per sample).
 
    You can add a separate table of cell information (for example which sample and which
    condition each cell comes from). The tool checks that the file holds **raw counts**,
@@ -81,11 +87,48 @@ pip install "schubfinder[app] @ git+https://github.com/delsysilvia/schubfinder.g
 schubfinder app
 ```
 
-Your browser opens the app. Upload your data (or point to a file on your computer, or try
-the built-in example), choose which column holds the condition and which holds the sample,
+Your browser opens the app. Upload your data (or type a GEO accession, point to a file on
+your computer, or try the built-in example), choose which column holds the condition and which holds the sample,
 and press **Run analysis**. Results appear in tabs, and the report and all tables can be
 downloaded. Everything runs on your own computer; only gene names are sent to STRING and
 Enrichr when the network and pathway steps are switched on.
+
+### How well does automatic grouping of GEO samples work?
+
+GEO has no fixed rule for how depositors describe their samples, so the grouping is a
+suggestion that you check in the table before downloading. The tool looks at every sample
+description field and at the sample titles, and picks the one that looks most like a
+condition: a field named like *disease*, *status*, *condition*, *group* or *treatment*,
+with a value that reads like a control (*healthy*, *control*, *normal*, *WT*, *mock*...),
+splitting the samples into a few groups. It says how sure it is:
+
+* **high**: a clear field such as `disease state: T1D / control`, or titles such as
+  `Control 1 / Preeclampsia 1`, with at least two samples per group;
+* **medium**: groups were found but no control could be recognised, or a group has one sample;
+* **low**: nothing splits the samples (you type the groups), or the samples are pooled
+  libraries (CellPlex, hashtags) that hold several people each and cannot be split here.
+
+Samples whose counts are only in one combined file for the whole study, or only as raw
+reads, are marked "no readable count file"; download that file yourself and upload it.
+
+### Put it online (a public web server)
+
+The repository includes a `Dockerfile`, so the app can run on any server that runs
+containers, for example a [Hugging Face Space](https://huggingface.co/docs/hub/spaces-sdks-docker):
+create a Space with the **Docker** SDK, copy this repository's files into it together
+with `deploy/huggingface/README.md` (the Space's settings card) as its `README.md`, and
+the Space builds and starts the app.
+
+On a public server the app runs in *public-server mode* (`SCHUBFINDER_HOSTED=1`, set in
+the Dockerfile): visitors cannot read the server's own files or choose where results are
+written, data sets above `SCHUBFINDER_MAX_CELLS` cells (40,000 by default) are refused,
+CellTypist models can only be chosen by their published name, and analyses run one at a
+time. Uploaded data stay on the server only until it restarts.
+
+```bash
+docker build -t schubfinder .
+docker run -p 7860:7860 schubfinder        # open http://localhost:7860
+```
 
 ## Use it from the command line
 

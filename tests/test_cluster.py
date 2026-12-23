@@ -147,3 +147,14 @@ def test_cli_run(tmp_path, capsys):
 def test_cluster_requires_preprocessing(tmp_path):
     with pytest.raises(ValueError, match="preprocess"):
         cluster_and_annotate(simulate())
+
+
+def test_many_clusters_can_be_saved(prepped, tmp_path):
+    """With many clusters the full marker result is too large for .h5ad; it must not be kept."""
+    from schubfinder.cluster import cluster_markers
+
+    a = prepped.copy()
+    a.obs["many"] = pd.Categorical([f"c{i % 120}" for i in range(a.n_obs)])
+    table = cluster_markers(a, groupby="many", n_genes=5)
+    assert table["group"].nunique() == 120
+    a.write_h5ad(tmp_path / "x.h5ad")

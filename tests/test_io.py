@@ -164,3 +164,16 @@ def test_ensembl_ids_become_gene_names():
     c = ad.AnnData(np.ones((2, 2), dtype=np.float32))
     c.var_names = ["CD3E", "MS4A1"]
     assert list(use_gene_symbols(c).var_names) == ["CD3E", "MS4A1"]
+
+
+def test_unfiltered_matrix_loses_empty_droplets():
+    from schubfinder.io import drop_empty_droplets
+
+    rng = np.random.default_rng(0)
+    cells = sparse.random(300, 1000, density=0.4, format="csr", random_state=0, dtype=np.float32)
+    empty = sparse.random(30_000, 1000, density=0.001, format="csr", random_state=1, dtype=np.float32)
+    a = ad.AnnData(sparse.vstack([cells, empty]).tocsr())
+    out = drop_empty_droplets(a)
+    assert out.n_obs == 300
+    # a normal, filtered matrix is left alone
+    assert drop_empty_droplets(a[:5000].copy()).n_obs == 5000

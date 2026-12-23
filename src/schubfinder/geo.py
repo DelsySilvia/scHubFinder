@@ -409,7 +409,9 @@ def read_sample(gsm: str, links: list[str], cache_dir: Path) -> ad.AnnData:
     else:
         raise GEOError(f"{gsm}: no count file this tool can read ({describe_sample_files(links)}).")
     _check_sparse(adata)
-    return adata
+    from .io import drop_empty_droplets
+
+    return drop_empty_droplets(adata)
 
 
 def load_samples(

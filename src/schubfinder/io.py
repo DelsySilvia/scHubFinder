@@ -128,7 +128,7 @@ def load_data(
     if metadata is not None:
         adata = add_metadata(adata, metadata, index_col=metadata_index_col)
 
-    return prepare_counts(adata)
+    return prepare_counts(drop_empty_droplets(adata))
 
 
 def _read_10x_mtx(path: Path) -> ad.AnnData:
@@ -223,6 +223,26 @@ def _looks_like_counts(matrix, n_check: int = 10_000) -> bool:
     sample = data[:n_check] if data.size > n_check else data
     sample = np.asarray(sample, dtype=np.float64)
     return bool(np.all(sample >= 0) and np.allclose(sample, np.round(sample)))
+
+
+def drop_empty_droplets(adata: ad.AnnData, min_genes: int = 200, max_barcodes: int = 20_000) -> ad.AnnData:
+    """Remove empty droplets from an unfiltered 10x matrix.
+
+    Some studies post Cell Ranger's *raw* matrix: hundreds of thousands of barcodes, most of
+    them droplets without a cell. Quality control cannot handle that (the "typical" barcode
+    is empty), so when a matrix has more than ``max_barcodes`` barcodes and most of them hold
+    fewer than 10 genes, only barcodes with at least ``min_genes`` genes are kept, the usual
+    floor for a real cell.
+    """
+    if adata.n_obs <= max_barcodes:
+        return adata
+    genes = np.asarray((adata.X > 0).sum(axis=1)).ravel()
+    if np.median(genes) >= 10:
+        return adata
+    keep = genes >= min_genes
+    logger.warning("This matrix looks unfiltered (%d barcodes, most of them empty droplets): keeping the "
+                   "%d barcodes with at least %d genes.", adata.n_obs, int(keep.sum()), min_genes)
+    return adata[keep].copy()
 
 
 _ENSEMBL = re.compile(r"^ENS[A-Z]*G\d{6,}(\.\d+)?$")

@@ -113,18 +113,18 @@ reads, are marked "no readable count file"; download that file yourself and uplo
 
 ### On a Windows laptop, step by step
 
-1. Install Python 3.12 from python.org (Windows installer, 64-bit). On the first screen,
+1. Install Python 3.12 or 3.13 from python.org (Windows installer, 64-bit). On the first screen,
    tick **"Add python.exe to PATH"**, then click *Install Now*.
 2. Open *Command Prompt* (Windows key, type `cmd`, Enter).
 3. Install scHubFinder (5-10 minutes, only once; add `--upgrade` after `install` to update):
    ```
-   py -3.12 -m pip install "schubfinder[app] @ https://github.com/DelsySilvia/scHubFinder/archive/refs/heads/main.zip"
+   py -m pip install "schubfinder[app] @ https://github.com/DelsySilvia/scHubFinder/archive/refs/heads/main.zip"
    ```
-4. Start the app: `py -3.12 -m schubfinder.cli app`. It opens in your browser at
+4. Start the app: `py -m schubfinder.cli app`. It opens in your browser at
    http://localhost:8501; keep the Command Prompt window open while you use it.
    Results are saved in a `results` folder, and downloads in `schubfinder_work`, inside the
    folder the Command Prompt is in when you start the app. To keep them on another drive,
-   first go there, for example `mkdir D:\scHubFinder` then `cd /d D:\scHubFinder`.
+   first go there, for example `mkdir E:\scHubFinder` then `cd /d E:\scHubFinder`.
 
 How much memory an analysis needs (measured on a public 4-sample blood study, all steps
 except the online network and pathway look-ups): about 1.9 GB and 3 minutes for 5,000

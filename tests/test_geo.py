@@ -219,3 +219,25 @@ def test_shared_gene_file_and_control_names():
                [[f"groups: {g}", f"exp id: {e}"] for g, e in zip(["SLE", "HD"] * 3, "aabbcc")])
     g = geo.suggest_groups(t)
     assert g.source == 'characteristic "groups"' and g.reference == "HD"
+
+
+def test_read_old_style_10x_gene_list(tmp_path, monkeypatch):
+    """Older studies post a 2-column genes.tsv (id, name); it must still be read."""
+    sim = simulate()[:100].copy()
+    sim.obs_names = [f"cell{i}" for i in range(sim.n_obs)]
+    remote = tmp_path / "remote"
+    _write_10x(sim, remote, "GSM1")
+    with gzip.open(remote / "GSM1_genes.tsv.gz", "wt") as fh:
+        fh.write("".join(f"ENSG{i:05d}\t{g}\n" for i, g in enumerate(sim.var_names)))
+    (remote / "GSM1_features.tsv.gz").unlink()
+
+    def fake_download(link, folder, max_bytes=0):
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / link.rsplit("/", 1)[-1]
+        shutil.copyfile(remote / dest.name, dest)
+        return dest
+
+    monkeypatch.setattr(geo, "download", fake_download)
+    links = [f"https://x/samples/GSM1_{k}" for k in ("barcodes.tsv.gz", "genes.tsv.gz", "matrix.mtx.gz")]
+    a = geo.read_sample("GSM1", links, tmp_path / "cache")
+    assert a.shape == sim.shape and list(a.var_names) == list(sim.var_names)

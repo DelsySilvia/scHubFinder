@@ -146,3 +146,21 @@ def test_guess_species():
     assert guess_species(simulate(species="human").var_names) == "human"
     assert guess_species(simulate(species="mouse").var_names) == "mouse"
     assert guess_species([f"ENSG{i:011d}" for i in range(100)]) == "unknown"
+
+
+def test_ensembl_ids_become_gene_names():
+    from schubfinder.io import use_gene_symbols
+
+    a = ad.AnnData(sparse.csr_matrix(np.ones((3, 4), dtype=np.float32)))
+    a.var_names = ["ENSG00000163220", "ENSG00000143546.4", "ENSG99999999999", "ENSG00000124102"]
+    out = use_gene_symbols(a.copy())
+    assert list(out.var_names) == ["S100A9", "S100A8", "ENSG99999999999", "PI3"]
+    assert out.var["gene_ids"].iloc[1] == "ENSG00000143546"
+    # a name column in the file (as in CELLxGENE) wins
+    b = a.copy()
+    b.var["feature_name"] = ["A", "B", "C", "D"]
+    assert list(use_gene_symbols(b).var_names) == ["A", "B", "C", "D"]
+    # gene names are left alone
+    c = ad.AnnData(np.ones((2, 2), dtype=np.float32))
+    c.var_names = ["CD3E", "MS4A1"]
+    assert list(use_gene_symbols(c).var_names) == ["CD3E", "MS4A1"]

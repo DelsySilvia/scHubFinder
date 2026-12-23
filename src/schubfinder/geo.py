@@ -355,6 +355,20 @@ def _check_sparse(adata: ad.AnnData) -> None:
             raise GEOError("A downloaded matrix is damaged (its positions do not fit its size).")
 
 
+def _write_features(src: Path, dest: Path) -> None:
+    """Write a 10x gene list in the current 3-column layout (id, name, type). Older studies
+    post a 2-column ``genes.tsv`` (id, name), which is given the type 'Gene Expression'."""
+    opener = gzip.open if src.suffix == ".gz" else open
+    with opener(src, "rt") as fin, gzip.open(dest, "wt") as fout:
+        for line in fin:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) == 1:
+                parts = [parts[0], parts[0]]
+            if len(parts) == 2:
+                parts.append("Gene Expression")
+            fout.write("\t".join(parts) + "\n")
+
+
 def read_sample(gsm: str, links: list[str], cache_dir: Path) -> ad.AnnData:
     """Download and read one sample's count files."""
     from .io import load_data
@@ -368,21 +382,15 @@ def read_sample(gsm: str, links: list[str], cache_dir: Path) -> ad.AnnData:
             link = kinds[kind][0]
             # a study-wide file is downloaded once and shared by all samples
             src = download(link, cache_dir / "series" if "/geo/series/" in link else folder)
-            if kind == "features" and re.search(r"genes\.tsv", src.name, re.I):
-                std = "genes.tsv"
             dest = tenx / (std + ".gz")
             if not dest.exists():
-                if src.suffix == ".gz":
+                if kind == "features":
+                    _write_features(src, dest)
+                elif src.suffix == ".gz":
                     shutil.copyfile(src, dest)
                 else:
                     with open(src, "rb") as fin, gzip.open(dest, "wb") as fout:
                         shutil.copyfileobj(fin, fout)
-        # A features file with only 2 columns is the old genes.tsv layout.
-        if (tenx / "features.tsv.gz").exists():
-            with gzip.open(tenx / "features.tsv.gz", "rt") as fh:
-                first = fh.readline().rstrip("\n").split("\t")
-            if len(first) < 3:
-                (tenx / "features.tsv.gz").rename(tenx / "genes.tsv.gz")
         adata = load_data(tenx)
     elif "h5" in kinds:
         h5 = sorted(kinds["h5"], key=lambda u: ("filtered" not in u.lower(), u))[0]

@@ -111,9 +111,37 @@ splitting the samples into a few groups. It says how sure it is:
 Samples whose counts are only in one combined file for the whole study, or only as raw
 reads, are marked "no readable count file"; download that file yourself and upload it.
 
+### On a Windows laptop, step by step
+
+1. Install Python 3.12 from python.org (Windows installer, 64-bit). On the first screen,
+   tick **"Add python.exe to PATH"**, then click *Install Now*.
+2. Open *Command Prompt* (Windows key, type `cmd`, Enter).
+3. Install scHubFinder (5-10 minutes, only once; add `--upgrade` after `install` to update):
+   ```
+   py -3.12 -m pip install "schubfinder[app] @ https://github.com/DelsySilvia/scHubFinder/archive/refs/heads/main.zip"
+   ```
+4. Start the app: `py -3.12 -m schubfinder.cli app`. It opens in your browser at
+   http://localhost:8501; keep the Command Prompt window open while you use it.
+
+How much memory an analysis needs (measured on a public 4-sample blood study, all steps
+except the online network and pathway look-ups): about 1.9 GB and 3 minutes for 5,000
+cells, 2.8 GB and 6 minutes for 10,000 cells, 3.3 GB and about 12 minutes for 20,500 cells.
+A laptop with 8 GB of memory is enough for most studies.
+
 ### Put it online (a public web server)
 
-The repository includes a `Dockerfile`, so the app can run on any server that runs
+**Streamlit Community Cloud (free).** Sign in at https://share.streamlit.io with your
+GitHub account, choose *Create app* → *Deploy a public app from GitHub*, pick this
+repository, branch `main` and main file `streamlit_app.py`, open *Advanced settings* and
+choose Python 3.12, then *Deploy*. It installs `requirements.txt` and starts the app in
+public-server mode. Community Cloud gives an app at most 2.7 GB of memory, so the limit
+there is 5,000 cells; larger studies can be analysed as a random subset of 5,000 cells
+(the same share from every sample). An app with no visitors for 12 hours goes to sleep and
+wakes when someone opens it.
+
+**Any server that runs containers.**
+
+The repository includes a `Dockerfile`, so the app can also run on any server that runs
 containers, for example a [Hugging Face Space](https://huggingface.co/docs/hub/spaces-sdks-docker):
 create a Space with the **Docker** SDK, copy this repository's files into it together
 with `deploy/huggingface/README.md` (the Space's settings card) as its `README.md`, and
@@ -121,7 +149,8 @@ the Space builds and starts the app.
 
 On a public server the app runs in *public-server mode* (`SCHUBFINDER_HOSTED=1`, set in
 the Dockerfile): visitors cannot read the server's own files or choose where results are
-written, data sets above `SCHUBFINDER_MAX_CELLS` cells (40,000 by default) are refused,
+written, data sets above `SCHUBFINDER_MAX_CELLS` cells (40,000 by default in the container)
+can only be analysed as a random subset of that size,
 CellTypist models can only be chosen by their published name, and analyses run one at a
 time. Uploaded data stay on the server only until it restarts.
 

@@ -3,9 +3,8 @@
 A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq data, for
 **any disease, any tissue and any dataset** (human or mouse).
 
-> Status: early development (week 2 of 4). Everything from loading to biomarkers and
-> co-expression hub genes works today. Protein-network hub scores, pathway enrichment, the
-> report and the point-and-click web app follow in the next steps.
+> Status: early development (week 3 of 4). Everything from loading data to biomarkers, hub
+> genes, pathways and a full HTML report works today. The point-and-click web app follows next.
 
 ## What it does so far
 
@@ -53,6 +52,16 @@ A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq d
    metacells, genes are grouped into modules by topological overlap, each module's activity
    is compared between conditions, and the genes most central to each module are its hubs.
    Genes that are both top biomarkers and hubs of a disease module are flagged.
+
+10. **Protein network and consensus hub genes.** Top biomarkers and disease-module genes are
+    looked up in the STRING interaction database (or a local interaction file, for offline
+    use). Each gene is ranked by six criteria: module membership, number of partners,
+    betweenness, closeness, maximal clique centrality and fold change. The average rank
+    gives the consensus hub rank.
+11. **Pathways.** Over-representation tests for up- and down-regulated genes, and GSEA on the
+    full ranked list, using MSigDB Hallmark, Reactome and GO by default (or your own GMT file).
+12. **Report.** One `report.html` file with all figures, the ranked tables, the marker
+    panel performance and a methods paragraph written from the settings actually used.
 
 Every run saves the cleaned data, a per-sample QC table, a QC figure and a record of all
 settings used (handy for the methods section of a paper).
@@ -112,6 +121,16 @@ The biomarker step adds:
 | `panel_performance.csv` | Panel ROC-AUC, sensitivity and specificity on held-out donors |
 | `modules.csv` | Co-expression modules per cell type, their link to disease and their top hub genes |
 | `module_genes.csv` | Each gene's module and module membership (kME) |
+
+The interpretation step (`schubfinder interpret results/`, also part of `run`) adds:
+
+| File | What it is |
+| --- | --- |
+| `hub_genes.csv` | Consensus hub rank per cell type, with each criterion and a Robust Rank Aggregation p-value |
+| `ppi_edges.csv` | Protein interactions used (from STRING or your file) |
+| `enrichment_ora.csv` | Pathways over-represented among up- and down-regulated genes |
+| `enrichment_gsea.csv` | GSEA results on the full ranked gene list |
+| `report.html` | The complete report, ready to share |
 
 Run `schubfinder <command> --help` to see all options.
 

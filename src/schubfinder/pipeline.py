@@ -14,6 +14,9 @@ from .annotate import annotate
 from .biomarker import biomarker_scores, select_panels, top_biomarkers
 from .coexpression import find_all_modules
 from .de import DEParams, differential_expression
+from .enrichment import DEFAULT_LIBRARIES, enrich_cell_types, load_gene_sets
+from .network import hub_genes_for_cell_type, load_edge_list
+from .report import build_report
 from .cluster import cluster, cluster_markers
 from .integrate import integrate
 from .io import guess_species, load_data
@@ -254,6 +257,91 @@ def find_biomarkers(
         result.files["parameters"] = out / "run_parameters.json"
         result.files["parameters"].write_text(json.dumps(_jsonable(info), indent=2))
     return result
+
+
+def interpret(
+    out_dir: str | Path,
+    *,
+    species: str | None = None,
+    required_score: int = 700,
+    edge_list: str | Path | None = None,
+    network: bool = True,
+    gene_sets=DEFAULT_LIBRARIES,
+    enrichment: bool = True,
+    gsea: bool = True,
+    gsea_permutations: int = 1000,
+    alpha: float = 0.05,
+    report: bool = True,
+    random_state: int = 0,
+) -> dict[str, Path]:
+    """Consensus hub genes (protein network) and pathway enrichment from saved biomarker results.
+
+    Reads ``de_results.csv``, ``biomarkers.csv``, ``modules.csv`` and ``module_genes.csv`` in
+    ``out_dir`` (written by :func:`find_biomarkers`) and writes ``hub_genes.csv``,
+    ``ppi_edges.csv``, ``enrichment_ora.csv``, ``enrichment_gsea.csv`` and ``report.html``.
+
+    Interactions come from the STRING API (cached) unless ``edge_list`` gives a local file.
+    Gene sets are Enrichr library names/prefixes, GMT files or a dict.
+    """
+    out = Path(out_dir)
+    params_file = out / "run_parameters.json"
+    params = json.loads(params_file.read_text()) if params_file.exists() else {}
+    species = species or params.get("species") or "human"
+    if species not in ("human", "mouse"):
+        logger.warning("Species %r is not supported by STRING/Enrichr defaults; assuming human.", species)
+        species = "human"
+    read = lambda name: pd.read_csv(out / f"{name}.csv") if (out / f"{name}.csv").exists() else pd.DataFrame()  # noqa: E731
+    de, top, modules, module_genes = read("de_results"), read("biomarkers"), read("modules"), read("module_genes")
+    if not len(de):
+        raise FileNotFoundError(f"No de_results.csv in {out}; run the biomarker step first.")
+    files: dict[str, Path] = {}
+
+    if network and len(top):
+        edges_all = load_edge_list(edge_list) if edge_list else None
+        hub_tables, edge_tables = [], []
+        for cell_type in sorted(top["cell_type"].unique()):
+            try:
+                hubs, edges = hub_genes_for_cell_type(cell_type, top, de, module_genes, modules, species=species,
+                                                      required_score=required_score, edges=edges_all)
+            except ValueError as err:
+                logger.warning("No hub genes for %s: %s", cell_type, err)
+                continue
+            except Exception as err:  # noqa: BLE001 - network problems should not stop the run
+                logger.warning("Could not reach STRING for %s (%s). Use edge_list= to work offline.", cell_type, err)
+                continue
+            hub_tables.append(hubs)
+            edge_tables.append(edges)
+        if hub_tables:
+            files["hub_genes"] = out / "hub_genes.csv"
+            pd.concat(hub_tables, ignore_index=True).to_csv(files["hub_genes"], index=False)
+            files["ppi_edges"] = out / "ppi_edges.csv"
+            pd.concat(edge_tables, ignore_index=True).to_csv(files["ppi_edges"], index=False)
+            params["network"] = {"source": f"local file {Path(edge_list).name}" if edge_list else "STRING",
+                                 "required_score": required_score, "species": species}
+
+    if enrichment:
+        try:
+            libraries = load_gene_sets(gene_sets, organism=species)
+        except Exception as err:  # noqa: BLE001
+            logger.warning("Could not load gene sets (%s); skipping enrichment.", err)
+            libraries = {}
+        if libraries:
+            ora, gsea_table = enrich_cell_types(de, top, libraries, alpha=alpha, run_gsea=gsea,
+                                                permutations=gsea_permutations, seed=random_state)
+            if len(ora):
+                files["enrichment_ora"] = out / "enrichment_ora.csv"
+                ora.to_csv(files["enrichment_ora"], index=False)
+            if len(gsea_table):
+                files["enrichment_gsea"] = out / "enrichment_gsea.csv"
+                gsea_table.to_csv(files["enrichment_gsea"], index=False)
+            params["enrichment"] = {"libraries": list(libraries), "alpha": alpha,
+                                    "gsea_permutations": gsea_permutations if gsea else 0}
+
+    params_file.write_text(json.dumps(_jsonable(params), indent=2))
+    files["parameters"] = params_file
+    if report:
+        files["report"] = build_report(out)
+    return files
 
 
 def plot_umap(adata: ad.AnnData, color: list[str], path: str | Path) -> Path:

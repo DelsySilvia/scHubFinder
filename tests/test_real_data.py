@@ -150,3 +150,18 @@ def test_kang2018_interferon_response(tmp_path):
     mods = res.modules[(res.modules["cell_type"] == "CD14+ Monocytes") & res.modules["disease_module"]]
     hubs = set(", ".join(mods["top_hubs"]).split(", "))
     assert hubs & INTERFERON_GENES, mods
+    # Week 3: protein network hubs and pathways from the same results (needs STRING and Enrichr).
+    import pandas as pd
+
+    from schubfinder import interpret
+
+    files = interpret(tmp_path, gene_sets=["MSigDB_Hallmark"], gsea_permutations=200)
+    if "hub_genes" not in files or "enrichment_ora" not in files:
+        pytest.skip("STRING or Enrichr unavailable; weeks 1-2 checks above passed")
+    hubs = pd.read_csv(files["hub_genes"])
+    mono_hubs = hubs[hubs["cell_type"] == "CD14+ Monocytes"].nsmallest(10, "hub_rank")["gene"]
+    assert len(set(mono_hubs) & INTERFERON_GENES) >= 3, mono_hubs.tolist()
+    ora = pd.read_csv(files["enrichment_ora"])
+    mono_up = ora[(ora["cell_type"] == "CD14+ Monocytes") & (ora["direction"] == "up")]
+    assert mono_up.nsmallest(3, "p_adj")["term"].str.contains("Interferon").any(), mono_up.head().to_string()
+    assert "Interferon" in files["report"].read_text()

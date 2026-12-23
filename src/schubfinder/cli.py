@@ -8,7 +8,8 @@ import sys
 
 from . import __version__
 from .normalize import NormalizeParams
-from .pipeline import cluster_and_annotate, find_biomarkers, preprocess
+from .pipeline import cluster_and_annotate, find_biomarkers, interpret, preprocess
+from .report import build_report
 from .qc import QCParams
 
 
@@ -51,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--n-hvg", type=int, default=2000, help="Number of highly variable genes (default 2000)")
     _add_cluster_args(run)
     _add_biomarker_args(run, with_keys=False)
+    _add_interpret_args(run)
 
     bio = sub.add_parser("biomarkers", help="Disease-vs-control biomarkers and co-expression hub genes per cell type.")
     bio.add_argument("data", help="clustered.h5ad from 'schubfinder cluster' or 'run'")
@@ -58,7 +60,38 @@ def build_parser() -> argparse.ArgumentParser:
     _add_biomarker_args(bio, with_keys=True)
     bio.add_argument("--seed", type=int, default=0, help="Random seed")
     bio.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+    itp = sub.add_parser("interpret", help="Hub genes (protein network) and pathways from a results folder.")
+    itp.add_argument("out", help="Results folder written by 'biomarkers' or 'run'")
+    _add_interpret_args(itp)
+    itp.add_argument("--seed", type=int, default=0, help="Random seed")
+    itp.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
+
+    rep = sub.add_parser("report", help="Rebuild report.html from a results folder.")
+    rep.add_argument("out", help="Results folder")
+    rep.add_argument("-q", "--quiet", action="store_true", help="Only print warnings and errors")
     return parser
+
+
+def _add_interpret_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--species", choices=["human", "mouse"], help="Default: guessed from gene names")
+    p.add_argument("--string-score", type=int, default=700, help="STRING minimum combined score 0-1000 (default 700)")
+    p.add_argument("--edge-list", help="Offline interaction file (CSV/TSV: gene_a, gene_b, score) instead of STRING")
+    p.add_argument("--gene-sets", nargs="*", default=None,
+                   help="Enrichr library names/prefixes or .gmt files (default: MSigDB_Hallmark Reactome "
+                        "GO_Biological_Process)")
+    p.add_argument("--no-network", action="store_true", help="Skip protein network hub genes")
+    p.add_argument("--no-enrichment", action="store_true", help="Skip pathway enrichment")
+    p.add_argument("--no-gsea", action="store_true", help="Only over-representation, no GSEA")
+
+
+def _interpret_kwargs(args) -> dict:
+    kw = dict(species=args.species, required_score=args.string_score, edge_list=args.edge_list,
+              network=not args.no_network, enrichment=not args.no_enrichment, gsea=not args.no_gsea,
+              random_state=args.seed)
+    if args.gene_sets:
+        kw["gene_sets"] = args.gene_sets
+    return kw
 
 
 def _add_biomarker_args(p: argparse.ArgumentParser, with_keys: bool) -> None:
@@ -177,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{name}: {path}")
             if args.command == "run" and args.condition_key:
                 _print_biomarkers(find_biomarkers(result.adata, out_dir=args.out, **_biomarker_kwargs(args)))
+                files = interpret(args.out, **_interpret_kwargs(args))
+                print(f"report: {files['report']}")
         except (FileNotFoundError, KeyError, ValueError) as err:
             print(f"Error: {err}", file=sys.stderr)
             return 1
@@ -188,6 +223,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {err}", file=sys.stderr)
             return 1
         _print_biomarkers(res)
+    elif args.command == "interpret":
+        try:
+            files = interpret(args.out, **_interpret_kwargs(args))
+        except (FileNotFoundError, KeyError, ValueError) as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+        for name, path in files.items():
+            print(f"{name}: {path}")
+    elif args.command == "report":
+        print(f"report: {build_report(args.out)}")
     return 0
 
 

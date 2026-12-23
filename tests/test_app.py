@@ -51,9 +51,10 @@ def test_run_pipeline_example(tmp_path):
     assert "report.html" in names and "biomarkers.csv" in names
 
 
-def test_app_page_with_example_data():
+def test_app_page_with_example_data(tmp_path, monkeypatch):
     """Drive the real page: load the example data, run, and see the results tabs."""
     pytest.importorskip("streamlit")
+    monkeypatch.chdir(tmp_path)  # results go next to where the app was started
     from pathlib import Path
 
     from streamlit.testing.v1 import AppTest
@@ -71,6 +72,7 @@ def test_app_page_with_example_data():
     next(b for b in at.button if b.label == "Run analysis").click().run()
     assert not at.exception, at.exception
     assert [t.label for t in at.tabs] == ["Quality control", "Cell types", "Biomarkers", "Hub genes", "Pathways"]
+    assert (tmp_path / "results" / "report.html").exists()
 
 
 def test_hosting_settings_and_model_names():
@@ -139,3 +141,12 @@ def test_requirements_match_pyproject():
     listed = {line.strip() for line in (root / "requirements.txt").read_text().splitlines()
               if line.strip() and not line.startswith("#")}
     assert listed == expected
+
+
+def test_working_folders(tmp_path):
+    from schubfinder.app import working_folders
+
+    work, results = working_folders(False, tmp_path)
+    assert work == tmp_path / "schubfinder_work" and results == tmp_path / "results"
+    work, results = working_folders(True, tmp_path)
+    assert tmp_path not in work.parents and results == work / "results"

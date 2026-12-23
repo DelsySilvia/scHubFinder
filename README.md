@@ -122,6 +122,9 @@ reads, are marked "no readable count file"; download that file yourself and uplo
    ```
 4. Start the app: `py -3.12 -m schubfinder.cli app`. It opens in your browser at
    http://localhost:8501; keep the Command Prompt window open while you use it.
+   Results are saved in a `results` folder, and downloads in `schubfinder_work`, inside the
+   folder the Command Prompt is in when you start the app. To keep them on another drive,
+   first go there, for example `mkdir D:\scHubFinder` then `cd /d D:\scHubFinder`.
 
 How much memory an analysis needs (measured on a public 4-sample blood study, all steps
 except the online network and pathway look-ups): about 1.9 GB and 3 minutes for 5,000

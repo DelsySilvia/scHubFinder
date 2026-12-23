@@ -169,10 +169,35 @@ def launch_app(port: int = 8501, max_upload_mb: int = 4000) -> int:
     if importlib.util.find_spec("streamlit") is None:
         print("The web app needs Streamlit: pip install 'schubfinder[app]'", file=sys.stderr)
         return 1
+    import time
+    import urllib.request
+    import webbrowser
+
     script = Path(__file__).with_name("app.py")
+    # headless: Streamlit then skips its first-run "Email:" question in the terminal; we open
+    # the browser ourselves once the app answers.
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
-           "--server.maxUploadSize", str(max_upload_mb), "--browser.gatherUsageStats", "false"]
-    return subprocess.call(cmd)
+           "--server.maxUploadSize", str(max_upload_mb), "--browser.gatherUsageStats", "false",
+           "--server.headless", "true", "--server.address", "localhost"]
+    url = f"http://localhost:{port}"
+    proc = subprocess.Popen(cmd)
+    try:
+        for _ in range(120):
+            if proc.poll() is not None:
+                return proc.returncode
+            try:
+                urllib.request.urlopen(f"{url}/_stcore/health", timeout=2)
+                break
+            except OSError:
+                time.sleep(1)
+        print(f"\nscHubFinder is running at {url} (opening it in your browser).\n"
+              f"Results are saved in: {Path.cwd() / 'results'}\n"
+              "Keep this window open while you use the app; close it or press Ctrl+C to stop.\n")
+        webbrowser.open(url)
+        return proc.wait()
+    except KeyboardInterrupt:
+        proc.terminate()
+        return 0
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -170,3 +170,30 @@ def test_string_and_enrichr_online(tmp_path):
     sets = next(iter(libs.values()))
     ifn = [k for k in sets if "Interferon Alpha" in k]
     assert ifn and "ISG15" in sets[ifn[0]]
+
+
+def test_ribosomal_clique_left_out_of_hubs_and_pathways():
+    from schubfinder.enrichment import enrich_cell_types
+    from schubfinder.network import hub_genes_for_cell_type
+
+    ribo = ["RPL3", "RPL4", "RPS3", "RPS6", "RPLP0", "MT-CO1"]
+    real = ["STAT1", "ISG15", "IRF7", "MX1", "OAS1"]
+    genes = ribo + real
+    bio = pd.DataFrame({"cell_type": "T", "gene": genes})
+    de = pd.DataFrame({"cell_type": "T", "comparison": "d vs c", "gene": genes + [f"G{i}" for i in range(60)],
+                       "log2_fold_change": [2.0] * len(genes) + [0.1] * 60,
+                       "p_adj": [1e-5] * len(genes) + [0.9] * 60})
+    pairs = [(a, b) for i, a in enumerate(ribo) for b in ribo[i + 1:]]
+    pairs += [("STAT1", g) for g in real[1:]] + [("RPL3", "STAT1")]
+    edges = pd.DataFrame(pairs, columns=["gene_a", "gene_b"]).assign(score=0.9)
+    hubs, _ = hub_genes_for_cell_type("T", bio, de, None, None, edges=edges)
+    assert not hubs["gene"].isin(ribo).any()
+    assert hubs.iloc[0]["gene"] == "STAT1"
+    kept, _ = hub_genes_for_cell_type("T", bio, de, None, None, edges=edges, exclude_technical=False)
+    assert kept["gene"].isin(ribo).any()
+
+    sets = {"TRANSLATION": ribo[:5], "INTERFERON": real}
+    ora, _ = enrich_cell_types(de, bio, {"lib": sets}, run_gsea=False)
+    assert "TRANSLATION" not in set(ora["term"])
+    ora_all, _ = enrich_cell_types(de, bio, {"lib": sets}, run_gsea=False, exclude_technical=False)
+    assert "TRANSLATION" in set(ora_all["term"])

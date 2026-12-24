@@ -201,11 +201,16 @@ def hub_genes_for_cell_type(
     n_module_genes: int = 30,
     edges: pd.DataFrame | None = None,
     cache_dir: str | Path | None = None,
+    exclude_technical: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Build the candidate gene set for a cell type, fetch its PPI network and rank hubs.
 
     Candidates: the cell type's top biomarkers plus the ``n_module_genes`` highest-kME
-    genes of each disease-associated module. Returns (hub table, edges among candidates).
+    genes of each disease-associated module. With ``exclude_technical`` (default),
+    mitochondrial, ribosomal protein and haemoglobin genes are left out
+    (:func:`schubfinder.qc.technical_genes`), because their dense protein complexes make
+    them the most central genes in almost any network. Returns (hub table, edges among
+    candidates).
     """
     bio = biomarkers[biomarkers["cell_type"] == cell_type]
     genes = list(dict.fromkeys(bio["gene"]))
@@ -216,6 +221,11 @@ def hub_genes_for_cell_type(
         mg = mg.sort_values("kME", ascending=False).groupby("module").head(n_module_genes)
         genes += [g for g in mg["gene"] if g not in genes]
         kme = mg.set_index("gene")["kME"]
+    if exclude_technical and genes:
+        from .qc import technical_genes
+
+        tech = technical_genes(genes)
+        genes = [g for g in genes if not tech[g]]
     if len(genes) < 3:
         raise ValueError("fewer than 3 candidate genes")
 

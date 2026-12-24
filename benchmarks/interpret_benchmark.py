@@ -18,6 +18,13 @@ Design fixed before the run (24 Dec 2026):
 * Pathways: no reference list exists, so they are reported, not scored: the most
   significant terms over all cell types.
 
+Run 1 (24 Dec 2026, the design above) kept every gene. Its hub lists were led by ribosomal,
+mitochondrial and other housekeeping genes and its top pathways were translation terms, so
+the tool now leaves mitochondrial, ribosomal protein and haemoglobin genes out of both
+steps by default (schubfinder.qc.technical_genes). Run 2 repeats the same design with that
+default. This change was made after seeing run 1, so both runs are reported
+(results/STUDY/interpret_run1_with_technical_genes.json and the annotations of run 2).
+
 Usage:
   python interpret_benchmark.py pack PART1_OUT_DIR STUDY DEST_DIR
   python interpret_benchmark.py run STUDY INPUT_DIR WORK_DIR TRUTH_FILE

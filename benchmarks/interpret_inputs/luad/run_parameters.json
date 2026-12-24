@@ -1,0 +1,141 @@
+{
+  "counts_source": "layers['counts']",
+  "species": "human",
+  "qc": {
+    "sample_key": "geo_sample",
+    "nmads": 5.0,
+    "nmads_mt": 3.0,
+    "min_genes": 0,
+    "min_cells": 3,
+    "remove_doublets": true,
+    "random_state": 0,
+    "cells_before": 65367,
+    "cells_after": 55835,
+    "genes_before": 29634,
+    "genes_after": 24335
+  },
+  "normalization": {
+    "method": "log1p",
+    "target_sum": 10000.0,
+    "theta": 100.0,
+    "n_top_genes": 2000,
+    "batch_key": "geo_sample",
+    "n_hvg": 2000
+  },
+  "condition_key": "condition",
+  "sample_key": "geo_sample",
+  "pca": {
+    "n_comps": 50,
+    "source": "log1p (scaled)"
+  },
+  "integration": {
+    "method": "harmony",
+    "batch_key": "geo_sample"
+  },
+  "embedding": "X_pca_harmony",
+  "clustering": {
+    "method": "leiden",
+    "resolution": 1.0,
+    "n_neighbors": 15,
+    "embedding": "X_pca_harmony",
+    "n_clusters": 27
+  },
+  "annotation": {
+    "source": "Leiden clusters (no labels)",
+    "n_cell_types": 27
+  },
+  "de": {
+    "condition_key": "condition",
+    "reference": "control",
+    "test_levels": [
+      "disease"
+    ],
+    "sample_key": "geo_sample",
+    "groupby": "cell_type",
+    "covariates": [],
+    "methods": [
+      "pseudobulk DESeq2",
+      "wilcoxon (exploratory)"
+    ]
+  },
+  "modules": {
+    "cluster_0": {
+      "soft_power": 9,
+      "n_metacells": 59
+    },
+    "cluster_1": {
+      "soft_power": 8,
+      "n_metacells": 240
+    },
+    "cluster_11": {
+      "soft_power": 11,
+      "n_metacells": 51
+    },
+    "cluster_12": {
+      "soft_power": 12,
+      "n_metacells": 64
+    },
+    "cluster_13": {
+      "soft_power": 9,
+      "n_metacells": 205
+    },
+    "cluster_14": {
+      "soft_power": 11,
+      "n_metacells": 154
+    },
+    "cluster_15": {
+      "soft_power": 8,
+      "n_metacells": 229
+    },
+    "cluster_16": {
+      "soft_power": 7,
+      "n_metacells": 43
+    },
+    "cluster_17": {
+      "soft_power": 11,
+      "n_metacells": 59
+    },
+    "cluster_19": {
+      "soft_power": 15,
+      "n_metacells": 56
+    },
+    "cluster_20": {
+      "soft_power": 10,
+      "n_metacells": 34
+    },
+    "cluster_22": {
+      "soft_power": 18,
+      "n_metacells": 25
+    },
+    "cluster_25": {
+      "soft_power": 20,
+      "n_metacells": 11
+    },
+    "cluster_3": {
+      "soft_power": 9,
+      "n_metacells": 229
+    },
+    "cluster_4": {
+      "soft_power": 7,
+      "n_metacells": 78
+    },
+    "cluster_6": {
+      "soft_power": 8,
+      "n_metacells": 66
+    },
+    "cluster_7": {
+      "soft_power": 15,
+      "n_metacells": 48
+    },
+    "cluster_9": {
+      "soft_power": 8,
+      "n_metacells": 86
+    }
+  },
+  "biomarkers": {
+    "alpha": 0.05,
+    "n_top": 20,
+    "n_bootstrap": 50,
+    "metacell_size": 25
+  }
+}

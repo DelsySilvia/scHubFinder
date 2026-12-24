@@ -41,6 +41,11 @@ jobs:
         run: |
           python benchmarks/interpret_benchmark.py run ${{ matrix.study }} benchmarks/interpret_inputs \
             interpret_out benchmarks/truth/${{ matrix.truth }}
+      - name: Show the summary as a check annotation (readable through the GitHub API)
+        if: hashFiles(format('interpret_out/{0}/interpret_benchmark.json', matrix.study)) != ''
+        run: |
+          python -c "import json,sys; print('::notice title=interpret-${{ matrix.study }}::' + json.dumps(json.load(open(sys.argv[1])), separators=(',', ':')))" \
+            interpret_out/${{ matrix.study }}/interpret_benchmark.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,32 +57,3 @@ jobs:
             interpret_out/${{ matrix.study }}/enrichment_gsea.csv
           if-no-files-found: ignore
 
-  # Save the results in the pull request's branch (benchmarks/results/STUDY/interpret/), so
-  # they are kept with the code and can be read without downloading artifacts.
-  save:
-    needs: interpret
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-      - name: Copy results and commit
-        run: |
-          for d in artifacts/interpret-*; do
-            [ -f "$d/interpret_benchmark.json" ] || continue
-            s=${d#artifacts/interpret-}
-            mkdir -p benchmarks/results/$s/interpret
-            cp "$d"/*.json "$d"/*.csv benchmarks/results/$s/interpret/ 2>/dev/null || true
-            gzip -f benchmarks/results/$s/interpret/*.csv 2>/dev/null || true
-          done
-          git add benchmarks/results
-          if git diff --cached --quiet; then echo "No new results"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Benchmark part 2 results (hub genes and pathways) from GitHub Actions"
-          git push

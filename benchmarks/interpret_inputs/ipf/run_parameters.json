@@ -1,0 +1,178 @@
+{
+  "geo": {
+    "accession": "GSE128033",
+    "samples": [
+      "GSM3660641",
+      "GSM3660642",
+      "GSM3660644",
+      "GSM3660645",
+      "GSM3660646",
+      "GSM3660647",
+      "GSM3660648",
+      "GSM3660651",
+      "GSM3660652",
+      "GSM3660653",
+      "GSM3660654",
+      "GSM3660655",
+      "GSM3660656",
+      "GSM3660657",
+      "GSM3660658"
+    ],
+    "title": "Proliferating SPP1/MERTK-expressing macrophages in idiopathic pulmonary fibrosis"
+  },
+  "counts_source": "layers['counts']",
+  "species": "human",
+  "qc": {
+    "sample_key": "geo_sample",
+    "nmads": 5.0,
+    "nmads_mt": 3.0,
+    "min_genes": 0,
+    "min_cells": 3,
+    "remove_doublets": true,
+    "random_state": 0,
+    "cells_before": 40939,
+    "cells_after": 34641,
+    "genes_before": 33694,
+    "genes_after": 23660
+  },
+  "normalization": {
+    "method": "log1p",
+    "target_sum": 10000.0,
+    "theta": 100.0,
+    "n_top_genes": 2000,
+    "batch_key": "geo_sample",
+    "n_hvg": 2000
+  },
+  "condition_key": "condition",
+  "sample_key": "geo_sample",
+  "pca": {
+    "n_comps": 50,
+    "source": "log1p (scaled)"
+  },
+  "integration": {
+    "method": "harmony",
+    "batch_key": "geo_sample"
+  },
+  "embedding": "X_pca_harmony",
+  "clustering": {
+    "method": "leiden",
+    "resolution": 1.0,
+    "n_neighbors": 15,
+    "embedding": "X_pca_harmony",
+    "n_clusters": 27
+  },
+  "annotation": {
+    "source": "Leiden clusters (no labels)",
+    "n_cell_types": 27
+  },
+  "de": {
+    "condition_key": "condition",
+    "reference": "control",
+    "test_levels": [
+      "disease"
+    ],
+    "sample_key": "geo_sample",
+    "groupby": "cell_type",
+    "covariates": [],
+    "methods": [
+      "pseudobulk DESeq2",
+      "wilcoxon (exploratory)"
+    ]
+  },
+  "modules": {
+    "cluster_0": {
+      "soft_power": 8,
+      "n_metacells": 66
+    },
+    "cluster_1": {
+      "soft_power": 14,
+      "n_metacells": 37
+    },
+    "cluster_10": {
+      "soft_power": 16,
+      "n_metacells": 57
+    },
+    "cluster_11": {
+      "soft_power": 20,
+      "n_metacells": 13
+    },
+    "cluster_12": {
+      "soft_power": 10,
+      "n_metacells": 49
+    },
+    "cluster_13": {
+      "soft_power": 10,
+      "n_metacells": 75
+    },
+    "cluster_14": {
+      "soft_power": 9,
+      "n_metacells": 19
+    },
+    "cluster_15": {
+      "soft_power": 20,
+      "n_metacells": 21
+    },
+    "cluster_16": {
+      "soft_power": 13,
+      "n_metacells": 11
+    },
+    "cluster_17": {
+      "soft_power": 19,
+      "n_metacells": 23
+    },
+    "cluster_2": {
+      "soft_power": 12,
+      "n_metacells": 86
+    },
+    "cluster_21": {
+      "soft_power": 10,
+      "n_metacells": 21
+    },
+    "cluster_22": {
+      "soft_power": 13,
+      "n_metacells": 44
+    },
+    "cluster_24": {
+      "soft_power": 20,
+      "n_metacells": 10
+    },
+    "cluster_25": {
+      "soft_power": 15,
+      "n_metacells": 18
+    },
+    "cluster_26": {
+      "soft_power": 17,
+      "n_metacells": 23
+    },
+    "cluster_4": {
+      "soft_power": 8,
+      "n_metacells": 74
+    },
+    "cluster_5": {
+      "soft_power": 14,
+      "n_metacells": 115
+    },
+    "cluster_6": {
+      "soft_power": 14,
+      "n_metacells": 183
+    },
+    "cluster_7": {
+      "soft_power": 9,
+      "n_metacells": 22
+    },
+    "cluster_8": {
+      "soft_power": 13,
+      "n_metacells": 23
+    },
+    "cluster_9": {
+      "soft_power": 9,
+      "n_metacells": 84
+    }
+  },
+  "biomarkers": {
+    "alpha": 0.05,
+    "n_top": 20,
+    "n_bootstrap": 50,
+    "metacell_size": 25
+  }
+}

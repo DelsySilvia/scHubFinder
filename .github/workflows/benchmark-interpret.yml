@@ -1,0 +1,53 @@
+name: benchmark-interpret
+
+# Benchmark part 2 (hub genes and pathways). Runs here because it needs string-db.org and
+# maayanlab.cloud (Enrichr). See benchmarks/interpret_benchmark.py.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "benchmarks/interpret_inputs/**"
+      - "benchmarks/interpret_benchmark.py"
+      - ".github/workflows/benchmark-interpret.yml"
+
+jobs:
+  interpret:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - study: sle
+            truth: opentargets_SLE.csv.gz
+          - study: psoriasis
+            truth: opentargets_psoriasis.csv.gz
+          - study: ipf
+            truth: opentargets_IPF.csv.gz
+          - study: luad
+            truth: opentargets_LUAD.csv.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Hub genes and pathways for ${{ matrix.study }}
+        if: hashFiles(format('benchmarks/interpret_inputs/{0}/de_results.csv.gz', matrix.study)) != ''
+        run: |
+          python benchmarks/interpret_benchmark.py run ${{ matrix.study }} benchmarks/interpret_inputs \
+            interpret_out benchmarks/truth/${{ matrix.truth }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: interpret-${{ matrix.study }}
+          path: |
+            interpret_out/${{ matrix.study }}/interpret_benchmark.json
+            interpret_out/${{ matrix.study }}/hub_genes.csv
+            interpret_out/${{ matrix.study }}/enrichment_ora.csv
+            interpret_out/${{ matrix.study }}/enrichment_gsea.csv
+          if-no-files-found: ignore

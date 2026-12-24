@@ -1,0 +1,149 @@
+{
+  "geo": {
+    "accession": "GSE135779",
+    "samples": [
+      "GSM4029907",
+      "GSM4029914",
+      "GSM4029915",
+      "GSM4029922",
+      "GSM4029923",
+      "GSM4029930",
+      "GSM4029931",
+      "GSM4029936",
+      "GSM4029937",
+      "GSM4029938",
+      "GSM4029939",
+      "GSM4029896",
+      "GSM4029897",
+      "GSM4029898",
+      "GSM4029899",
+      "GSM4029900",
+      "GSM4029901",
+      "GSM4029902",
+      "GSM4029903",
+      "GSM4029904",
+      "GSM4029905",
+      "GSM4029906"
+    ],
+    "title": "A single cell approach to map cellular subsets involved in Systemic Lupus Erythematosus (SLE) heterogeneity"
+  },
+  "counts_source": "layers['counts']",
+  "species": "human",
+  "qc": {
+    "sample_key": "geo_sample",
+    "nmads": 5.0,
+    "nmads_mt": 3.0,
+    "min_genes": 0,
+    "min_cells": 3,
+    "remove_doublets": true,
+    "random_state": 0,
+    "cells_before": 66000,
+    "cells_after": 59075,
+    "genes_before": 32738,
+    "genes_after": 21017
+  },
+  "normalization": {
+    "method": "log1p",
+    "target_sum": 10000.0,
+    "theta": 100.0,
+    "n_top_genes": 2000,
+    "batch_key": "geo_sample",
+    "n_hvg": 2000
+  },
+  "condition_key": "condition",
+  "sample_key": "geo_sample",
+  "pca": {
+    "n_comps": 50,
+    "source": "log1p (scaled)"
+  },
+  "integration": {
+    "method": "harmony",
+    "batch_key": "geo_sample"
+  },
+  "embedding": "X_pca_harmony",
+  "clustering": {
+    "method": "leiden",
+    "resolution": 1.0,
+    "n_neighbors": 15,
+    "embedding": "X_pca_harmony",
+    "n_clusters": 20
+  },
+  "annotation": {
+    "source": "Leiden clusters (no labels)",
+    "n_cell_types": 20
+  },
+  "de": {
+    "condition_key": "condition",
+    "reference": "control",
+    "test_levels": [
+      "disease"
+    ],
+    "sample_key": "geo_sample",
+    "groupby": "cell_type",
+    "covariates": [],
+    "methods": [
+      "pseudobulk DESeq2",
+      "wilcoxon (exploratory)"
+    ]
+  },
+  "modules": {
+    "cluster_0": {
+      "soft_power": 9,
+      "n_metacells": 145
+    },
+    "cluster_1": {
+      "soft_power": 11,
+      "n_metacells": 110
+    },
+    "cluster_10": {
+      "soft_power": 7,
+      "n_metacells": 283
+    },
+    "cluster_12": {
+      "soft_power": 8,
+      "n_metacells": 57
+    },
+    "cluster_13": {
+      "soft_power": 15,
+      "n_metacells": 24
+    },
+    "cluster_18": {
+      "soft_power": 20,
+      "n_metacells": 14
+    },
+    "cluster_2": {
+      "soft_power": 9,
+      "n_metacells": 294
+    },
+    "cluster_3": {
+      "soft_power": 10,
+      "n_metacells": 394
+    },
+    "cluster_4": {
+      "soft_power": 10,
+      "n_metacells": 55
+    },
+    "cluster_6": {
+      "soft_power": 8,
+      "n_metacells": 111
+    },
+    "cluster_7": {
+      "soft_power": 10,
+      "n_metacells": 200
+    },
+    "cluster_8": {
+      "soft_power": 8,
+      "n_metacells": 199
+    },
+    "cluster_9": {
+      "soft_power": 12,
+      "n_metacells": 50
+    }
+  },
+  "biomarkers": {
+    "alpha": 0.05,
+    "n_top": 20,
+    "n_bootstrap": 50,
+    "metacell_size": 25
+  }
+}

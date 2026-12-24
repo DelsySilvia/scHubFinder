@@ -271,6 +271,7 @@ def interpret(
     gsea: bool = True,
     gsea_permutations: int = 1000,
     alpha: float = 0.05,
+    exclude_technical: bool = True,
     report: bool = True,
     random_state: int = 0,
 ) -> dict[str, Path]:
@@ -282,6 +283,8 @@ def interpret(
 
     Interactions come from the STRING API (cached) unless ``edge_list`` gives a local file.
     Gene sets are Enrichr library names/prefixes, GMT files or a dict.
+    ``exclude_technical`` leaves mitochondrial, ribosomal protein and haemoglobin genes out
+    of both steps (see :func:`schubfinder.qc.technical_genes`).
     """
     out = Path(out_dir)
     params_file = out / "run_parameters.json"
@@ -302,7 +305,8 @@ def interpret(
         for cell_type in sorted(top["cell_type"].unique()):
             try:
                 hubs, edges = hub_genes_for_cell_type(cell_type, top, de, module_genes, modules, species=species,
-                                                      required_score=required_score, edges=edges_all)
+                                                      required_score=required_score, edges=edges_all,
+                                                      exclude_technical=exclude_technical)
             except ValueError as err:
                 logger.warning("No hub genes for %s: %s", cell_type, err)
                 continue
@@ -317,7 +321,8 @@ def interpret(
             files["ppi_edges"] = out / "ppi_edges.csv"
             pd.concat(edge_tables, ignore_index=True).to_csv(files["ppi_edges"], index=False)
             params["network"] = {"source": f"local file {Path(edge_list).name}" if edge_list else "STRING",
-                                 "required_score": required_score, "species": species}
+                                 "required_score": required_score, "species": species,
+                                 "exclude_technical_genes": exclude_technical}
 
     if enrichment:
         try:
@@ -327,7 +332,8 @@ def interpret(
             libraries = {}
         if libraries:
             ora, gsea_table = enrich_cell_types(de, top, libraries, alpha=alpha, run_gsea=gsea,
-                                                permutations=gsea_permutations, seed=random_state)
+                                                permutations=gsea_permutations, seed=random_state,
+                                                exclude_technical=exclude_technical)
             if len(ora):
                 files["enrichment_ora"] = out / "enrichment_ora.csv"
                 ora.to_csv(files["enrichment_ora"], index=False)
@@ -335,7 +341,8 @@ def interpret(
                 files["enrichment_gsea"] = out / "enrichment_gsea.csv"
                 gsea_table.to_csv(files["enrichment_gsea"], index=False)
             params["enrichment"] = {"libraries": list(libraries), "alpha": alpha,
-                                    "gsea_permutations": gsea_permutations if gsea else 0}
+                                    "gsea_permutations": gsea_permutations if gsea else 0,
+                                    "exclude_technical_genes": exclude_technical}
 
     params_file.write_text(json.dumps(_jsonable(params), indent=2))
     files["parameters"] = params_file

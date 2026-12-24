@@ -1,0 +1,171 @@
+{
+  "geo": {
+    "accession": "GSE173706",
+    "samples": [
+      "GSM5277170",
+      "GSM5277171",
+      "GSM5277172",
+      "GSM5277173",
+      "GSM5277174",
+      "GSM5277175",
+      "GSM5277176",
+      "GSM5277177",
+      "GSM5277189",
+      "GSM5277190",
+      "GSM5277191",
+      "GSM5277192",
+      "GSM5277193",
+      "GSM5277194",
+      "GSM5277195",
+      "GSM5277196"
+    ],
+    "title": "Single Cell and Spatial Sequencing Characterizes Cell Type Composition and Cell-Cell Interaction in Psoriasis"
+  },
+  "counts_source": "layers['counts']",
+  "species": "human",
+  "qc": {
+    "sample_key": "geo_sample",
+    "nmads": 5.0,
+    "nmads_mt": 3.0,
+    "min_genes": 0,
+    "min_cells": 3,
+    "remove_doublets": true,
+    "random_state": 0,
+    "cells_before": 33736,
+    "cells_after": 27091,
+    "genes_before": 33538,
+    "genes_after": 24390
+  },
+  "normalization": {
+    "method": "log1p",
+    "target_sum": 10000.0,
+    "theta": 100.0,
+    "n_top_genes": 2000,
+    "batch_key": "geo_sample",
+    "n_hvg": 2000
+  },
+  "condition_key": "condition",
+  "sample_key": "geo_sample",
+  "pca": {
+    "n_comps": 50,
+    "source": "log1p (scaled)"
+  },
+  "integration": {
+    "method": "harmony",
+    "batch_key": "geo_sample"
+  },
+  "embedding": "X_pca_harmony",
+  "clustering": {
+    "method": "leiden",
+    "resolution": 1.0,
+    "n_neighbors": 15,
+    "embedding": "X_pca_harmony",
+    "n_clusters": 27
+  },
+  "annotation": {
+    "source": "Leiden clusters (no labels)",
+    "n_cell_types": 27
+  },
+  "de": {
+    "condition_key": "condition",
+    "reference": "control",
+    "test_levels": [
+      "disease"
+    ],
+    "sample_key": "geo_sample",
+    "groupby": "cell_type",
+    "covariates": [],
+    "methods": [
+      "pseudobulk DESeq2",
+      "wilcoxon (exploratory)"
+    ]
+  },
+  "modules": {
+    "cluster_0": {
+      "soft_power": 16,
+      "n_metacells": 26
+    },
+    "cluster_1": {
+      "soft_power": 19,
+      "n_metacells": 58
+    },
+    "cluster_12": {
+      "soft_power": 20,
+      "n_metacells": 10
+    },
+    "cluster_13": {
+      "soft_power": 13,
+      "n_metacells": 16
+    },
+    "cluster_15": {
+      "soft_power": 19,
+      "n_metacells": 20
+    },
+    "cluster_16": {
+      "soft_power": 12,
+      "n_metacells": 39
+    },
+    "cluster_17": {
+      "soft_power": 18,
+      "n_metacells": 65
+    },
+    "cluster_18": {
+      "soft_power": 12,
+      "n_metacells": 54
+    },
+    "cluster_19": {
+      "soft_power": 20,
+      "n_metacells": 72
+    },
+    "cluster_20": {
+      "soft_power": 20,
+      "n_metacells": 39
+    },
+    "cluster_23": {
+      "soft_power": 20,
+      "n_metacells": 40
+    },
+    "cluster_24": {
+      "soft_power": 20,
+      "n_metacells": 14
+    },
+    "cluster_25": {
+      "soft_power": 20,
+      "n_metacells": 19
+    },
+    "cluster_26": {
+      "soft_power": 20,
+      "n_metacells": 33
+    },
+    "cluster_3": {
+      "soft_power": 16,
+      "n_metacells": 26
+    },
+    "cluster_4": {
+      "soft_power": 16,
+      "n_metacells": 82
+    },
+    "cluster_5": {
+      "soft_power": 12,
+      "n_metacells": 46
+    },
+    "cluster_7": {
+      "soft_power": 17,
+      "n_metacells": 34
+    },
+    "cluster_8": {
+      "soft_power": 17,
+      "n_metacells": 43
+    },
+    "cluster_9": {
+      "soft_power": 18,
+      "n_metacells": 98
+    }
+  },
+  "biomarkers": {
+    "alpha": 0.05,
+    "n_top": 20,
+    "n_bootstrap": 50,
+    "metacell_size": 25
+  }
+}

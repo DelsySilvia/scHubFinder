@@ -170,9 +170,20 @@ def enrich_cell_types(
     run_gsea: bool = True,
     permutations: int = 1000,
     seed: int = 0,
+    exclude_technical: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """ORA of significant up- and down-regulated genes and GSEA of the full ranking, for
-    every cell type and comparison. Returns (ORA table, GSEA table)."""
+    every cell type and comparison. Returns (ORA table, GSEA table).
+
+    With ``exclude_technical`` (default), mitochondrial, ribosomal protein and haemoglobin
+    genes are removed from the gene lists, the background and the ranking first
+    (:func:`schubfinder.qc.technical_genes`); otherwise translation and respiration terms
+    driven by those genes tend to top every list.
+    """
+    if exclude_technical and len(de):
+        from .qc import technical_genes
+
+        de = de[~technical_genes(de["gene"]).to_numpy()]
     ora_rows, gsea_rows = [], []
     for (cell_type, comparison), sub in de.groupby(["cell_type", "comparison"], observed=True):
         background = sub["gene"].unique()

@@ -87,12 +87,15 @@ def _add_interpret_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--no-network", action="store_true", help="Skip protein network hub genes")
     p.add_argument("--no-enrichment", action="store_true", help="Skip pathway enrichment")
     p.add_argument("--no-gsea", action="store_true", help="Only over-representation, no GSEA")
+    p.add_argument("--keep-technical-genes", action="store_true",
+                   help="Keep mitochondrial, ribosomal protein and haemoglobin genes in the hub-gene and "
+                        "pathway steps (left out by default)")
 
 
 def _interpret_kwargs(args) -> dict:
     kw = dict(species=args.species, required_score=args.string_score, edge_list=args.edge_list,
               network=not args.no_network, enrichment=not args.no_enrichment, gsea=not args.no_gsea,
-              random_state=args.seed)
+              exclude_technical=not args.keep_technical_genes, random_state=args.seed)
     if args.gene_sets:
         kw["gene_sets"] = args.gene_sets
     return kw

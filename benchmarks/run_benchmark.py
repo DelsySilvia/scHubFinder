@@ -8,6 +8,13 @@ Design fixed before any run (23 Dec 2026):
     (lesional) skins in accession order; peripheral normal skin of patients is not used.
   - IPF, lung (GSE128033): lung tissue of healthy donors and IPF patients; lavage (BAL)
     samples and the repeat sample SC31DNOR are not used.
+  - Lung adenocarcinoma (GSE131907, added 24 Dec 2026, rules fixed before the run): the 11
+    primary tumour samples (LUNG_T*) and the 11 normal lung samples (LUNG_N*); lymph node,
+    brain, effusion and bronchoscopy samples are not used. The series has one count table
+    for all samples (the authors' cells after their QC), read from
+    GSE131907_Lung_Cancer_raw_UMI_matrix.txt.gz with the sample of each cell from
+    GSE131907_Lung_Cancer_cell_annotation.txt.gz. Samples are analysed unpaired, as in
+    the other studies.
 * At most 3,000 cells per sample, drawn at random (seed 0), to bound memory.
 * scHubFinder defaults; cell types are clusters (no names), because the cell-type model
   host is not reachable from the benchmark machine; protein-network and pathway steps run
@@ -22,7 +29,7 @@ Design fixed before any run (23 Dec 2026):
   the share among all tested genes (what random picking gives), and the area under the
   ROC curve over all tested genes.
 
-Usage: python run_benchmark.py {sle,psoriasis,ipf} OUT_DIR TRUTH_DIR CACHE_DIR
+Usage: python run_benchmark.py {sle,psoriasis,ipf,luad} OUT_DIR TRUTH_DIR CACHE_DIR
 """
 
 from __future__ import annotations
@@ -40,6 +47,7 @@ STUDIES = {
     "sle": dict(accession="GSE135779", disease="SLE", group_field="ch:groups"),
     "psoriasis": dict(accession="GSE173706", disease="psoriasis", group_field="ch:tissue type"),
     "ipf": dict(accession="GSE128033", disease="IPF", group_field="ch:subject status"),
+    "luad": dict(accession="GSE131907", disease="LUAD", group_field="ch:tissue origin abbrevation"),
 }
 MAX_CELLS_PER_SAMPLE = 3000
 SEED = 0
@@ -61,7 +69,59 @@ def choose_samples(key: str, samples: pd.DataFrame) -> pd.Series:
                        & (samples["title"] != "SC31DNOR")]
         status = keep["ch:subject status"]
         return pd.Series({g: "disease" if "IPF" in s else "control" for g, s in status.items()})
+    if key == "luad":
+        origin = samples["ch:tissue origin abbrevation"]
+        return pd.Series({g: "control" if o == "nLung" else "disease"
+                          for g, o in origin.items() if o in ("nLung", "tLung")})
     raise KeyError(key)
+
+
+def load_single_table(series, groups: pd.Series, cache: Path, n: int, seed: int = SEED):
+    """Read the chosen samples' cells from GSE131907's one count table (genes x cells, text).
+
+    Cells are capped per sample (same rule as cap_cells) before reading, so only the kept
+    columns are parsed.
+    """
+    import gzip
+    import urllib.request
+
+    import anndata as ad
+    import scipy.sparse as sp
+
+    base = "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE131nnn/GSE131907/suppl/GSE131907_Lung_Cancer_"
+    cache.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for name in ("cell_annotation.txt.gz", "raw_UMI_matrix.txt.gz"):
+        paths[name] = cache / name
+        if not paths[name].exists():
+            urllib.request.urlretrieve(base + name, paths[name])
+    title_to_gsm = {t: g for g, t in series.samples["title"].items() if g in groups.index}
+    ann = pd.read_csv(paths["cell_annotation.txt.gz"], sep="\t", index_col=0)
+    ann = ann[ann["Sample"].isin(title_to_gsm)]
+    rng = np.random.default_rng(seed)
+    keep = []
+    for _, cells in ann.groupby("Sample").groups.items():
+        cells = np.array(cells)
+        keep.extend(cells if len(cells) <= n else rng.choice(cells, n, replace=False))
+    keep = set(keep)
+    with gzip.open(paths["raw_UMI_matrix.txt.gz"], "rt") as fh:
+        header = fh.readline().rstrip("\n").split("\t")[1:]
+        cols = np.array([i for i, c in enumerate(header) if c in keep])
+        barcodes = [header[i] for i in cols]
+        genes, rows = [], []
+        for line in fh:
+            gene, rest = line.rstrip("\n").split("\t", 1)
+            vals = np.array(rest.split("\t"))[cols].astype(np.float32)
+            genes.append(gene)
+            rows.append(sp.csr_matrix(vals))
+    x = sp.vstack(rows).T.tocsr()
+    obs = ann.loc[barcodes, ["Sample", "Cell_type"]].rename(columns={"Cell_type": "author_cell_type"})
+    obs["geo_sample"] = obs["Sample"].map(title_to_gsm)
+    obs["condition"] = obs["geo_sample"].map(groups)
+    adata = ad.AnnData(X=x, obs=obs, var=pd.DataFrame(index=pd.Index(genes).astype(str)))
+    from schubfinder.io import prepare_counts
+
+    return prepare_counts(adata), len(ann)
 
 
 def cap_cells(adata, n: int, key: str, seed: int = SEED):
@@ -114,10 +174,14 @@ def main(key: str, out_dir: str, truth_dir: str, cache_dir: str) -> None:
     series = geo.fetch_series(cfg["accession"])
     groups = choose_samples(key, series.samples)
     groups.rename("condition").to_frame().join(series.samples[["title"]]).to_csv(out / "samples_used.csv")
-    adata = geo.load_samples(series, list(groups.index), groups, group_key="condition",
-                             cache_dir=Path(cache_dir) / cfg["accession"])
-    n_loaded = adata.n_obs
-    adata = cap_cells(adata, MAX_CELLS_PER_SAMPLE, "geo_sample")
+    if key == "luad":
+        adata, n_loaded = load_single_table(series, groups, Path(cache_dir) / cfg["accession"],
+                                            MAX_CELLS_PER_SAMPLE)
+    else:
+        adata = geo.load_samples(series, list(groups.index), groups, group_key="condition",
+                                 cache_dir=Path(cache_dir) / cfg["accession"])
+        n_loaded = adata.n_obs
+        adata = cap_cells(adata, MAX_CELLS_PER_SAMPLE, "geo_sample")
     t_load = time.time() - t0
 
     t1 = time.time()

@@ -99,3 +99,14 @@ def test_plot_qc(tmp_path, sim):
     run_qc(sim, QCParams(remove_doublets=False))
     path = plot_qc(sim, tmp_path / "qc.png")
     assert path.exists() and path.stat().st_size > 1000
+
+
+def test_technical_genes_marks_mito_ribo_hb_but_not_kinases():
+    from schubfinder.qc import technical_genes
+
+    genes = ["MT-CO1", "RPL13A", "RPS27A", "RPLP0", "RPSA", "MRPL12", "HBB", "mt-Nd1", "Rpl7",
+             "RPS6KA1", "RPS6KB1", "HBEGF", "GAPDH", "ISG15", "RPL22L1"]
+    mask = technical_genes(genes)
+    assert mask[["MT-CO1", "RPL13A", "RPS27A", "RPLP0", "RPSA", "MRPL12", "HBB", "mt-Nd1", "Rpl7",
+                 "RPL22L1"]].all()
+    assert not mask[["RPS6KA1", "RPS6KB1", "HBEGF", "GAPDH", "ISG15"]].any()

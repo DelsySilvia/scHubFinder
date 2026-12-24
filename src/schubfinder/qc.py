@@ -30,6 +30,23 @@ logger = logging.getLogger(__name__)
 _MT_PREFIX = "MT-"
 _RIBO_PREFIXES = ("RPS", "RPL")
 _HB_PATTERN = r"^HB(?!P|E|S)[A-Z0-9]*$"  # haemoglobin genes, not HBP1 / HBEGF / HBS1L
+# Ribosomal protein genes, cytoplasmic and mitochondrial (RPL13A, RPLP0, RPSA, MRPL12), but not
+# kinases such as RPS6KA1.
+_RIBO_PROTEIN_PATTERN = r"^(M?RP[LS]\d+[A-Z]?\d*|RPLP\d|RPSA|RPL\d+L|RPS4Y\d)$"
+
+
+def technical_genes(genes) -> pd.Series:
+    """True for mitochondrially encoded, ribosomal protein and haemoglobin genes.
+
+    These genes are often the strongest hubs in protein networks and the strongest pathway
+    hits (translation, respiration) for technical reasons, such as cell stress or ambient
+    RNA, so the hub-gene and pathway steps leave them out by default. Works for human and
+    mouse symbols.
+    """
+    names = pd.Index(genes).astype(str).str.upper()
+    mask = (names.str.startswith(_MT_PREFIX) | names.str.match(_RIBO_PROTEIN_PATTERN)
+            | names.str.match(_HB_PATTERN))
+    return pd.Series(mask, index=pd.Index(genes))
 
 
 @dataclass

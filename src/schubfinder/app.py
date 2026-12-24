@@ -187,7 +187,8 @@ def run_pipeline(adata, out_dir: Path, settings: dict, progress=None):
                     metacell_size=s.get("metacell_size", 25), covariates=s.get("covariates") or None)
     say(4, "Protein network hub genes, pathways and report")
     kwargs = dict(network=s.get("network", True), enrichment=s.get("enrichment", True),
-                  required_score=s.get("string_score", 700), edge_list=s.get("edge_list"))
+                  required_score=s.get("string_score", 700), edge_list=s.get("edge_list"),
+                  exclude_technical=s.get("exclude_technical", True))
     if s.get("gene_sets"):
         kwargs["gene_sets"] = s["gene_sets"]
     interpret(out_dir, **kwargs)
@@ -331,6 +332,10 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
         n_bootstrap = c.number_input("Bootstrap rounds for the marker panel", 0, 500, 50, 10)
         network = c.checkbox("Protein network hubs (sends gene names to STRING)", not state.get("example"))
         enrichment = c.checkbox("Pathway analysis (downloads gene sets from Enrichr)", not state.get("example"))
+        exclude_technical = c.checkbox(
+            "Leave out mitochondrial, ribosomal and haemoglobin genes from hubs and pathways", True,
+            help="These genes form dense protein complexes, so they top almost every network and "
+                 "pathway list for technical reasons (cell stress, ambient RNA).")
 
     out_dir = state.default_results
     if not hosting["hosted"]:
@@ -344,7 +349,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
             reference=reference, celltypist_model=celltypist_model, markers=markers,
             nmads=nmads, nmads_mt=nmads_mt, doublets=doublets, n_hvg=int(n_hvg), resolution=resolution,
             harmony=harmony, alpha=alpha, n_top=int(n_top), n_bootstrap=int(n_bootstrap),
-            network=network, enrichment=enrichment,
+            network=network, enrichment=enrichment, exclude_technical=exclude_technical,
             metacell_size=10 if state.get("example") else 25,
         )
         lock = _run_lock()

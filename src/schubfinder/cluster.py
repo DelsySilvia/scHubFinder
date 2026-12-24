@@ -60,6 +60,9 @@ def cluster_markers(adata: ad.AnnData, groupby: str = "leiden", n_genes: int = 2
     """
     sc.tl.rank_genes_groups(adata, groupby=groupby, method="wilcoxon", pts=True, key_added="rank_genes_" + groupby)
     df = sc.get.rank_genes_groups_df(adata, group=None, key="rank_genes_" + groupby)
+    # The full result (every gene for every group) is kept as a table, not inside the AnnData:
+    # with many clusters it is too large for the .h5ad file format.
+    adata.uns.pop("rank_genes_" + groupby, None)
     if "group" not in df:
         df.insert(0, "group", adata.obs[groupby].cat.categories[0])
     df["rank"] = df.groupby("group", observed=True).cumcount() + 1

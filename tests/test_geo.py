@@ -117,7 +117,7 @@ def test_load_samples_offline(tmp_path, monkeypatch):
         part.obs_names = [n.split("_")[-1] for n in part.obs_names]  # e.g. "cell12", like a real barcode
         _write_10x(part, remote, gsm)
         titles.append(s)
-        chars.append([f"disease: {part.obs['condition'].iloc[0]}"])
+        chars.append([f"disease: {part.obs['condition'].iloc[0]}", "lung section/portion: lower lobe"])
         files.append([f"https://ftp.ncbi.nlm.nih.gov/geo/samples/{gsm}_{k}"
                       for k in ("barcodes.tsv.gz", "features.tsv.gz", "matrix.mtx.gz")])
 
@@ -158,6 +158,8 @@ def test_load_samples_offline(tmp_path, monkeypatch):
         "GSM900": "control", "GSM901": "control", "GSM903": "disease", "GSM904": "disease"}
     assert "counts" in adata.layers
     assert adata.obs_names[0].startswith("GSM900_")
+    assert "lung section_portion" in adata.obs  # "/" can't be stored in .h5ad files
+    adata.write_h5ad(tmp_path / "combined.h5ad")
 
     # A second load uses the cache: no new downloads.
     n = len(calls)
@@ -206,3 +208,38 @@ def test_geo_editor_table():
     assert table["group"].tolist() == ["control", "SLE", "SLE"]
     assert table.loc["GSM901", "description"] == "disease: SLE"
     assert table["counts file"].tolist() == ["10x matrix folder", "10x .h5 file", "no readable count file"]
+
+
+def test_shared_gene_file_and_control_names():
+    files = pd.Series({"GSM1": ["https://x/samples/GSM1_barcodes.tsv.gz", "https://x/samples/GSM1_matrix.mtx.gz"],
+                       "GSM2": ["https://x/samples/GSM2.h5"]})
+    out = geo.add_shared_gene_file(files, ["https://x/geo/series/GSE1_RAW.tar", "https://x/geo/series/GSE1_genes.tsv.gz"])
+    assert out["GSM1"][-1].endswith("GSE1_genes.tsv.gz") and geo.describe_sample_files(out["GSM1"]) == "10x matrix folder"
+    assert out["GSM2"] == ["https://x/samples/GSM2.h5"]
+    # "HD" (healthy donor) is read as a control; an experiment ID is not taken for the condition
+    t = _table([f"s{i}" for i in range(6)],
+               [[f"groups: {g}", f"exp id: {e}"] for g, e in zip(["SLE", "HD"] * 3, "aabbcc")])
+    g = geo.suggest_groups(t)
+    assert g.source == 'characteristic "groups"' and g.reference == "HD"
+
+
+def test_read_old_style_10x_gene_list(tmp_path, monkeypatch):
+    """Older studies post a 2-column genes.tsv (id, name); it must still be read."""
+    sim = simulate()[:100].copy()
+    sim.obs_names = [f"cell{i}" for i in range(sim.n_obs)]
+    remote = tmp_path / "remote"
+    _write_10x(sim, remote, "GSM1")
+    with gzip.open(remote / "GSM1_genes.tsv.gz", "wt") as fh:
+        fh.write("".join(f"ENSG{i:05d}\t{g}\n" for i, g in enumerate(sim.var_names)))
+    (remote / "GSM1_features.tsv.gz").unlink()
+
+    def fake_download(link, folder, max_bytes=0):
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / link.rsplit("/", 1)[-1]
+        shutil.copyfile(remote / dest.name, dest)
+        return dest
+
+    monkeypatch.setattr(geo, "download", fake_download)
+    links = [f"https://x/samples/GSM1_{k}" for k in ("barcodes.tsv.gz", "genes.tsv.gz", "matrix.mtx.gz")]
+    a = geo.read_sample("GSM1", links, tmp_path / "cache")
+    assert a.shape == sim.shape and list(a.var_names) == list(sim.var_names)

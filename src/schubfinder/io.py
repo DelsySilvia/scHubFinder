@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import gzip
 import logging
+import re
 from pathlib import Path
 
 import anndata as ad
@@ -127,7 +128,7 @@ def load_data(
     if metadata is not None:
         adata = add_metadata(adata, metadata, index_col=metadata_index_col)
 
-    return prepare_counts(adata)
+    return prepare_counts(drop_empty_droplets(adata))
 
 
 def _read_10x_mtx(path: Path) -> ad.AnnData:
@@ -224,6 +225,69 @@ def _looks_like_counts(matrix, n_check: int = 10_000) -> bool:
     return bool(np.all(sample >= 0) and np.allclose(sample, np.round(sample)))
 
 
+def drop_empty_droplets(adata: ad.AnnData, min_genes: int = 200, max_barcodes: int = 20_000) -> ad.AnnData:
+    """Remove empty droplets from an unfiltered 10x matrix.
+
+    Some studies post Cell Ranger's *raw* matrix: hundreds of thousands of barcodes, most of
+    them droplets without a cell. Quality control cannot handle that (the "typical" barcode
+    is empty), so when a matrix has more than ``max_barcodes`` barcodes and most of them hold
+    fewer than 10 genes, only barcodes with at least ``min_genes`` genes are kept, the usual
+    floor for a real cell.
+    """
+    if adata.n_obs <= max_barcodes:
+        return adata
+    genes = np.asarray((adata.X > 0).sum(axis=1)).ravel()
+    if np.median(genes) >= 10:
+        return adata
+    keep = genes >= min_genes
+    logger.warning("This matrix looks unfiltered (%d barcodes, most of them empty droplets): keeping the "
+                   "%d barcodes with at least %d genes.", adata.n_obs, int(keep.sum()), min_genes)
+    return adata[keep].copy()
+
+
+_ENSEMBL = re.compile(r"^ENS[A-Z]*G\d{6,}(\.\d+)?$")
+_SYMBOL_COLUMNS = ("gene_symbols", "feature_name", "gene_name", "gene_names", "symbol", "gene_symbol", "name")
+
+
+def use_gene_symbols(adata: ad.AnnData) -> ad.AnnData:
+    """Replace Ensembl gene IDs (ENSG00000163220) with gene names (S100A9).
+
+    Gene names are needed to read results and for the protein network and pathway steps.
+    Uses a name column of ``var`` when there is one (as in CELLxGENE files), otherwise, for
+    human genes, a table bundled with the tool (GRCh38 and GRCh37 10x Genomics gene lists).
+    The IDs are kept in ``var['gene_ids']``; genes without a name keep their ID.
+    """
+    names = pd.Index(adata.var_names.astype(str))
+    if names.str.match(_ENSEMBL).mean() < 0.5:
+        return adata
+    ids = names.str.replace(r"\.\d+$", "", regex=True)
+    symbols = None
+    for col in _SYMBOL_COLUMNS:
+        if col in adata.var and not pd.Index(adata.var[col].astype(str)).str.match(_ENSEMBL).all():
+            symbols = adata.var[col].astype(str).to_numpy()
+            source = f"var['{col}']"
+            break
+    if symbols is None:
+        if not ids.str.startswith("ENSG").any():
+            logger.warning("Gene IDs are not human Ensembl IDs; keeping them as they are.")
+            return adata
+        from importlib.resources import files
+
+        table = pd.read_csv(files("schubfinder").joinpath("resources/ensembl_to_symbol_human.tsv.gz"),
+                            sep="\t", compression="gzip").set_index("ensembl_id")["symbol"]
+        symbols = ids.map(table).to_numpy()
+        source = "the bundled human gene table"
+    symbols = pd.Series(symbols, index=range(len(ids)))
+    missing = symbols.isna() | symbols.isin(["", "nan", "None"])
+    symbols[missing] = np.asarray(ids)[missing.to_numpy()]
+    adata.var["gene_ids"] = np.asarray(ids)
+    adata.var_names = symbols.astype(str).to_numpy()
+    adata.var_names_make_unique()
+    logger.info("Replaced Ensembl IDs with gene names from %s (%d of %d genes named).",
+                source, int((~missing).sum()), len(ids))
+    return adata
+
+
 def prepare_counts(adata: ad.AnnData) -> ad.AnnData:
     """Make names unique and make sure raw counts are in ``X`` and ``layers['counts']``.
 
@@ -251,7 +315,7 @@ def prepare_counts(adata: ad.AnnData) -> ad.AnnData:
             adata.layers["counts"] = counts.copy()
             adata.uns.setdefault("schubfinder", {})["counts_source"] = where
             logger.info("Using raw counts from %s", where)
-            return adata
+            return use_gene_symbols(adata)
 
     raise DataFormatError(
         "This dataset does not contain raw counts (whole numbers) in X, layers['counts'] or .raw. "

@@ -36,14 +36,15 @@ _last_request = [0.0]
 
 _GSE = re.compile(r"^GSE\d+$")
 _CONTROL = re.compile(
-    r"^(healthy|control|ctrl|normal|hc|nc|wt|wild[ _-]?type|unaffected|uninfected|untreated|mock|vehicle|"
+    r"^(healthy|control|ctrl|normal|hc|hd|hv|nc|wt|wild[ _-]?type|unaffected|uninfected|untreated|mock|vehicle|"
     r"baseline|non[ _-]?(disease|diseased|infected|tumou?r)|sham|naive|placebo|dmso|pbs)(\b|_|\d|$)",
     re.I,
 )
 _CONDITION_TAGS = ("disease", "status", "condition", "diagnosis", "group", "treatment", "state", "phenotype",
                    "infection", "stimulation", "case", "cohort", "agent", "genotype", "patient type")
 _NON_CONDITION_TAGS = ("tissue", "cell type", "celltype", "organism", "sex", "gender", "age", "batch", "library",
-                       "platform", "strain", "cell line", "chemistry", "instrument", "lane", "time", "weeks")
+                       "platform", "strain", "cell line", "chemistry", "instrument", "lane", "time", "weeks",
+                       " id", "experiment", "run", "date")
 _POOLED = re.compile(r"pool|cellplex|hashtag|multiplex|hto|cmo", re.I)
 
 
@@ -141,14 +142,32 @@ def fetch_series(accession: str) -> GEOSeries:
     table = _sample_table(samples)
     if table.empty:
         raise GEOError(f"{acc} lists no samples.")
+    series_files = [_https(v) for k, vals in series.items() if k.startswith("Series_supplementary_file")
+                    for v in vals]
+    table["files"] = add_shared_gene_file(table["files"], series_files)
     return GEOSeries(
         accession=acc,
         title=(series.get("Series_title") or [""])[0],
         summary=(series.get("Series_summary") or [""])[0],
         samples=table,
-        series_files=[_https(v) for k, vals in series.items() if k.startswith("Series_supplementary_file")
-                      for v in vals],
+        series_files=series_files,
     )
+
+
+def add_shared_gene_file(files: pd.Series, series_files: list[str]) -> pd.Series:
+    """Some studies post each sample's barcodes and matrix but one gene list for the whole
+    study (for example GSE135779_genes.tsv.gz). Give that list to every such sample."""
+    shared = classify_files(series_files).get("features", [])
+    if len(shared) != 1:
+        return files
+
+    def complete(links):
+        kinds = classify_files(links)
+        if {"barcodes", "matrix"} <= set(kinds) and "features" not in kinds:
+            return list(links) + shared
+        return links
+
+    return files.map(complete)
 
 
 # ----------------------------------------------------------------- automatic grouping
@@ -336,6 +355,20 @@ def _check_sparse(adata: ad.AnnData) -> None:
             raise GEOError("A downloaded matrix is damaged (its positions do not fit its size).")
 
 
+def _write_features(src: Path, dest: Path) -> None:
+    """Write a 10x gene list in the current 3-column layout (id, name, type). Older studies
+    post a 2-column ``genes.tsv`` (id, name), which is given the type 'Gene Expression'."""
+    opener = gzip.open if src.suffix == ".gz" else open
+    with opener(src, "rt") as fin, gzip.open(dest, "wt") as fout:
+        for line in fin:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) == 1:
+                parts = [parts[0], parts[0]]
+            if len(parts) == 2:
+                parts.append("Gene Expression")
+            fout.write("\t".join(parts) + "\n")
+
+
 def read_sample(gsm: str, links: list[str], cache_dir: Path) -> ad.AnnData:
     """Download and read one sample's count files."""
     from .io import load_data
@@ -346,22 +379,18 @@ def read_sample(gsm: str, links: list[str], cache_dir: Path) -> ad.AnnData:
         tenx = folder / "10x"
         tenx.mkdir(parents=True, exist_ok=True)
         for kind, std in (("barcodes", "barcodes.tsv"), ("features", "features.tsv"), ("matrix", "matrix.mtx")):
-            src = download(kinds[kind][0], folder)
-            if kind == "features" and re.search(r"genes\.tsv", src.name, re.I):
-                std = "genes.tsv"
+            link = kinds[kind][0]
+            # a study-wide file is downloaded once and shared by all samples
+            src = download(link, cache_dir / "series" if "/geo/series/" in link else folder)
             dest = tenx / (std + ".gz")
             if not dest.exists():
-                if src.suffix == ".gz":
+                if kind == "features":
+                    _write_features(src, dest)
+                elif src.suffix == ".gz":
                     shutil.copyfile(src, dest)
                 else:
                     with open(src, "rb") as fin, gzip.open(dest, "wb") as fout:
                         shutil.copyfileobj(fin, fout)
-        # A features file with only 2 columns is the old genes.tsv layout.
-        if (tenx / "features.tsv.gz").exists():
-            with gzip.open(tenx / "features.tsv.gz", "rt") as fh:
-                first = fh.readline().rstrip("\n").split("\t")
-            if len(first) < 3:
-                (tenx / "features.tsv.gz").rename(tenx / "genes.tsv.gz")
         adata = load_data(tenx)
     elif "h5" in kinds:
         h5 = sorted(kinds["h5"], key=lambda u: ("filtered" not in u.lower(), u))[0]
@@ -380,7 +409,9 @@ def read_sample(gsm: str, links: list[str], cache_dir: Path) -> ad.AnnData:
     else:
         raise GEOError(f"{gsm}: no count file this tool can read ({describe_sample_files(links)}).")
     _check_sparse(adata)
-    return adata
+    from .io import drop_empty_droplets
+
+    return drop_empty_droplets(adata)
 
 
 def load_samples(
@@ -416,7 +447,7 @@ def load_samples(
         a.obs["geo_title"] = row["title"]
         for col in table.columns:
             if col.startswith("ch:") and pd.notna(row[col]):
-                a.obs[col[3:]] = str(row[col])
+                a.obs[re.sub(r"[/\\]", "_", col[3:])] = str(row[col])  # "/" is not allowed in .h5ad keys
         if groups is not None:
             a.obs[group_key] = str(groups.get(gsm)) if pd.notna(groups.get(gsm)) else pd.NA
         parts.append(a)

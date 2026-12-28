@@ -83,10 +83,37 @@ are best read as **the connected core of the disease signal**, alongside the bio
 not as a better list of disease genes. Top hubs in run 2: lupus STAT1, ISG15, IFI27, OAS1,
 MX1, IRF7; IPF POSTN, CXCL10, FN1, MMP7, COL1A1; lung cancer TIMP1, C1QA/B, SPP1, AGER, CXCL13.
 
+## Adult AML: relapse vs diagnosis (28 Dec 2026)
+
+GEO GSE296649: bone marrow from 10 adults with NPM1-mutated AML, each sampled at diagnosis
+and at relapse (138,364 cells; 49,415 after the 3,000-per-sample cap and QC; 17 clusters;
+14 min, 5.8 GB peak memory). Patient was a covariate, so each relapse sample was compared with
+the same patient's diagnosis sample. The only deposited count data is the authors' Seurat
+object, converted with `export_seurat.R`. No independent list of relapse genes exists, so
+this study is described, not scored.
+
+* **Few genes change inside a cell group.** 9 of 17 clusters have significant genes
+  (false discovery rate 5%), from 1 to 30 each, and most go down at relapse.
+* **Monocyte-like and antigen-presenting genes fall in leukaemic cells at relapse**: CSTA,
+  MS4A7, CD36, LGALS1, S100A10 and the HLA class II genes HLA-DRB5, HLA-DQA1, HLA-DMB and
+  HLA-DPA1, strongest in a dividing cluster (HMGB2, PTTG1). Pathways: the top terms are all MHC
+  class II antigen presentation, down at relapse. The GEO summary of this study describes
+  relapsed FLT3-ITD+ blasts shifting from a granulocyte-monocyte progenitor-like to a more
+  immature progenitor-like state, which fits fewer monocyte-like genes. Lower MHC class II at
+  relapse was also reported in AML relapsing after stem-cell transplant (Christopher et al.,
+  N Engl J Med 2018, [doi:10.1056/NEJMoa1808777](https://doi.org/10.1056/NEJMoa1808777));
+  whether these patients had a transplant is not stated in the GEO record. Both links are our
+  reading, not a score.
+* **Standard cell-level ranking** is led by mitochondrial, stress (FOS, JUN, HSPA1A/B),
+  ribosomal and sex-chromosome genes (RPS4Y1), which reflect differences between samples.
+* **Hub genes** (8 clusters, 56 genes in networks) centre on the same genes: CCL5, histone
+  genes, F13A1, RAB27A, HLA class II, LGALS1, S100A10.
+
 **Not yet covered:** comparison with hdWGCNA alone, and named cell types (CellTypist
 models were not reachable from the benchmark machine).
 
-Run one study (downloads from GEO on first use; `luad` reads one 400 MB table):
+Run one study (downloads from GEO on first use; `luad` reads one 400 MB table; `aml` needs
+the authors' Seurat file exported with `Rscript benchmarks/export_seurat.R FILE.rds CACHE_DIR/GSE296649`):
 
 ```bash
 python benchmarks/run_benchmark.py sle OUT_DIR benchmarks/truth CACHE_DIR

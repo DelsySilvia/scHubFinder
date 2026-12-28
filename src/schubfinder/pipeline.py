@@ -19,7 +19,7 @@ from .network import hub_genes_for_cell_type, load_edge_list
 from .report import build_report
 from .cluster import cluster, cluster_markers
 from .integrate import integrate
-from .io import guess_species, load_data
+from .io import check_single_cell, guess_species, load_data
 from .normalize import NormalizeParams, run_normalization
 from .qc import QCParams, plot_qc, run_qc
 
@@ -69,6 +69,7 @@ def preprocess(
         adata = prepare_counts(adata)
     else:
         adata = load_data(data, metadata=metadata)
+    check_single_cell(adata)
 
     for key, label in ((sample_key, "sample"), (condition_key, "condition")):
         if key is not None and key not in adata.obs:

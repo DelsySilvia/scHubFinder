@@ -177,3 +177,21 @@ def test_unfiltered_matrix_loses_empty_droplets():
     assert out.n_obs == 300
     # a normal, filtered matrix is left alone
     assert drop_empty_droplets(a[:5000].copy()).n_obs == 5000
+
+
+def test_bulk_rnaseq_is_refused_with_clear_message():
+    import anndata as ad
+    import numpy as np
+    import pytest
+
+    from schubfinder.io import DataFormatError, check_single_cell
+
+    rng = np.random.default_rng(0)
+    bulk = ad.AnnData(rng.poisson(100, (12, 20000)).astype(np.float32))  # 12 samples, ~2M reads each
+    with pytest.raises(DataFormatError, match="bulk RNA-seq"):
+        check_single_cell(bulk)
+    flipped = ad.AnnData(rng.poisson(100, (20000, 12)).astype(np.float32))  # genes read as cells
+    with pytest.raises(DataFormatError, match="wrong way"):
+        check_single_cell(flipped)
+    cells = ad.AnnData(rng.poisson(0.5, (300, 2000)).astype(np.float32))
+    check_single_cell(cells)

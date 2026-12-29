@@ -206,6 +206,8 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
     st.set_page_config(page_title=APP_TITLE, layout="wide")
     st.title("scHubFinder")
     st.caption(f"Biomarkers and hub genes from single-cell RNA-seq, for any disease and tissue · v{__version__}")
+    st.caption("Questions or problems: delsysilvia97@gmail.com · "
+               "[source code and how to cite](https://github.com/DelsySilvia/scHubFinder)")
     logging.basicConfig(level=logging.INFO)
 
     hosting = hosting_settings()

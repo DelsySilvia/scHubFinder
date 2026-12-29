@@ -97,6 +97,25 @@ and press **Run analysis**. Results appear in tabs, and the report and all table
 downloaded. Everything runs on your own computer; only gene names are sent to STRING and
 Enrichr when the network and pathway steps are switched on.
 
+What the app offers:
+
+- **Light, dark or your device's setting**, chosen in the sidebar.
+- **What to run**: the full analysis, cell types only, biomarkers only, or single steps
+  switched on and off. *Advanced options* hold the finer settings: a fixed mitochondrial
+  cut-off, normalisation method, principal components and neighbours, sample-level
+  covariates (for example sex, batch or patient for paired designs), testing only chosen
+  cell types, STRING confidence or your own interaction list, gene set libraries or your own
+  `.gmt` file, GSEA permutations and the random seed.
+- **Interactive charts**: UMAP coloured by any column or gene (also side by side per
+  condition), cell-type composition, quality-control box plots, volcano plots with your own
+  cut-offs, top-gene bars, a fold-change heatmap across cell types, dot and box plots of any
+  genes, the protein network with its hub genes, and pathway bar or dot charts. Colours,
+  point size and chart height are set in the sidebar. Each chart downloads as PNG, SVG,
+  PDF or interactive HTML.
+- **Downloads**: the full report as HTML or PDF, every table in one Excel workbook,
+  everything as a zip, any set of ticked files as a zip, or single files and tables (CSV,
+  Excel or TSV).
+
 ### How well does automatic grouping of GEO samples work?
 
 GEO has no fixed rule for how depositors describe their samples, so the grouping is a

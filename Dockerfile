@@ -21,6 +21,7 @@ WORKDIR /home/user/app
 
 COPY --chown=user pyproject.toml README.md LICENSE ./
 COPY --chown=user src ./src
+COPY --chown=user .streamlit ./.streamlit
 RUN pip install --no-cache-dir ".[app]"
 
 USER user

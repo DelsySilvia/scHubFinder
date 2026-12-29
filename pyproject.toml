@@ -41,8 +41,8 @@ dependencies = [
 
 [project.optional-dependencies]
 loom = ["loompy>=3.0"]
-app = ["streamlit>=1.35"]
-test = ["pytest>=7.4", "pooch>=1.7", "streamlit>=1.35"]
+app = ["streamlit>=1.52", "vl-convert-python>=1.6", "openpyxl>=3.1"]
+test = ["pytest>=7.4", "pooch>=1.7", "streamlit>=1.52", "vl-convert-python>=1.6", "openpyxl>=3.1"]
 
 [project.scripts]
 schubfinder = "schubfinder.cli:main"

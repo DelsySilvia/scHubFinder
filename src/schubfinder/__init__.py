@@ -23,8 +23,13 @@ from .qc import QCParams, plot_qc, run_qc
 
 try:
     __version__ = version("schubfinder")
-except PackageNotFoundError:  # pragma: no cover - running from a source checkout
-    __version__ = "0.0.0"
+except PackageNotFoundError:  # running from a source checkout (e.g. Streamlit Community Cloud)
+    import re as _re
+    from pathlib import Path as _Path
+
+    _pyproject = _Path(__file__).resolve().parents[2] / "pyproject.toml"
+    _match = _re.search(r'^version = "([^"]+)"', _pyproject.read_text(), _re.M) if _pyproject.exists() else None
+    __version__ = _match.group(1) if _match else "0.0.0"
 
 __all__ = [
     "build_report",

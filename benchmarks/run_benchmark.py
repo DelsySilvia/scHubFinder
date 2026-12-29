@@ -29,7 +29,16 @@ Design fixed before any run (23 Dec 2026):
   the share among all tested genes (what random picking gives), and the area under the
   ROC curve over all tested genes.
 
-Usage: python run_benchmark.py {sle,psoriasis,ipf,luad} OUT_DIR TRUTH_DIR CACHE_DIR
+* Adult AML, relapse vs diagnosis (GSE296649, added 28 Dec 2026, rules fixed before the
+  run): all 10 NPM1-mutated patients, bone marrow at diagnosis (control) and relapse
+  (disease); one sample = one patient at one time point (20 samples). The only count data
+  deposited is the authors' Seurat object (cells already split by patient and time point);
+  it was converted to a count matrix plus cell table with R (`export_seurat.R`) and is read
+  from CACHE_DIR/GSE296649/. Patient is a covariate, so each patient is compared with
+  themself. No independent list of relapse genes exists, so this study is reported, not
+  scored; the standard method is run for comparison.
+
+Usage: python run_benchmark.py {sle,psoriasis,ipf,luad,aml} OUT_DIR TRUTH_DIR CACHE_DIR
 """
 
 from __future__ import annotations
@@ -48,6 +57,7 @@ STUDIES = {
     "psoriasis": dict(accession="GSE173706", disease="psoriasis", group_field="ch:tissue type"),
     "ipf": dict(accession="GSE128033", disease="IPF", group_field="ch:subject status"),
     "luad": dict(accession="GSE131907", disease="LUAD", group_field="ch:tissue origin abbrevation"),
+    "aml": dict(accession="GSE296649", disease=None, group_field=None, covariates=["patient"]),
 }
 MAX_CELLS_PER_SAMPLE = 3000
 SEED = 0
@@ -74,6 +84,25 @@ def choose_samples(key: str, samples: pd.DataFrame) -> pd.Series:
         return pd.Series({g: "control" if o == "nLung" else "disease"
                           for g, o in origin.items() if o in ("nLung", "tLung")})
     raise KeyError(key)
+
+
+def load_seurat_export(cache: Path, n: int, seed: int = SEED):
+    """Read GSE296649 as exported from the authors' Seurat object (counts.mtx, genes.txt, cells.csv)."""
+    import anndata as ad
+    import scipy.io
+
+    from schubfinder.io import prepare_counts
+
+    cells = pd.read_csv(cache / "cells.csv").set_index("cell")
+    cells["geo_sample"] = cells["patient"] + "_" + cells["stage"]
+    cells["condition"] = cells["stage"].map({"DX": "control", "RE": "disease"})
+    x = scipy.io.mmread(cache / "counts.mtx").T.tocsr()
+    genes = (cache / "genes.txt").read_text().split("\n")[: x.shape[1]]
+    adata = ad.AnnData(X=x.astype("float32"), obs=cells[["patient", "stage", "geo_sample", "condition"]],
+                       var=pd.DataFrame(index=pd.Index(genes)))
+    n_loaded = adata.n_obs
+    adata = cap_cells(adata, n, "geo_sample", seed)
+    return prepare_counts(adata), n_loaded
 
 
 def load_single_table(series, groups: pd.Series, cache: Path, n: int, seed: int = SEED):
@@ -171,10 +200,18 @@ def main(key: str, out_dir: str, truth_dir: str, cache_dir: str) -> None:
     out = Path(out_dir) / key
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    series = geo.fetch_series(cfg["accession"])
-    groups = choose_samples(key, series.samples)
-    groups.rename("condition").to_frame().join(series.samples[["title"]]).to_csv(out / "samples_used.csv")
-    if key == "luad":
+    if key == "aml":
+        adata, n_loaded = load_seurat_export(Path(cache_dir) / cfg["accession"], MAX_CELLS_PER_SAMPLE)
+        groups = adata.obs.drop_duplicates("geo_sample").set_index("geo_sample")["condition"]
+        adata.obs.drop_duplicates("geo_sample")[["geo_sample", "patient", "stage", "condition"]].to_csv(
+            out / "samples_used.csv", index=False)
+    else:
+        series = geo.fetch_series(cfg["accession"])
+        groups = choose_samples(key, series.samples)
+        groups.rename("condition").to_frame().join(series.samples[["title"]]).to_csv(out / "samples_used.csv")
+    if key == "aml":
+        pass  # loaded above
+    elif key == "luad":
         adata, n_loaded = load_single_table(series, groups, Path(cache_dir) / cfg["accession"],
                                             MAX_CELLS_PER_SAMPLE)
     else:
@@ -189,7 +226,7 @@ def main(key: str, out_dir: str, truth_dir: str, cache_dir: str) -> None:
                      qc=QCParams(sample_key="geo_sample"), normalization=NormalizeParams(batch_key="geo_sample"))
     clu = cluster_and_annotate(pre.adata, out_dir=out)
     find_biomarkers(clu.adata, out_dir=out, condition_key="condition", sample_key="geo_sample",
-                    reference="control")
+                    reference="control", covariates=cfg.get("covariates"))
     t_tool = time.time() - t1
 
     # Standard cell-level marker finding on the same cells and clusters.
@@ -211,11 +248,13 @@ def main(key: str, out_dir: str, truth_dir: str, cache_dir: str) -> None:
     tool = de.groupby("gene")["biomarker_score"].max()
     tested = set(tool.index) & set(standard.index)
 
-    ot = pd.read_csv(Path(truth_dir) / f"opentargets_{cfg['disease']}.csv.gz")
-    truth = {
-        "expression_top100": set(ot.sort_values("rna_expression", ascending=False)["gene"].head(100)),
-        "overall_top100": set(ot.sort_values("overall", ascending=False)["gene"].head(100)),
-    }
+    truth = {}
+    if cfg["disease"]:
+        ot = pd.read_csv(Path(truth_dir) / f"opentargets_{cfg['disease']}.csv.gz")
+        truth = {
+            "expression_top100": set(ot.sort_values("rna_expression", ascending=False)["gene"].head(100)),
+            "overall_top100": set(ot.sort_values("overall", ascending=False)["gene"].head(100)),
+        }
     results = {
         "study": cfg["accession"], "disease": cfg["disease"],
         "samples": groups.value_counts().to_dict(), "cells_loaded": int(n_loaded),

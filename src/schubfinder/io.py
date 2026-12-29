@@ -342,3 +342,28 @@ def guess_species(var_names) -> str:
     if title > 0.6:
         return "mouse"
     return "unknown"
+
+
+def check_single_cell(adata: ad.AnnData, max_median_counts: float = 500_000, min_cells: int = 50,
+                      min_genes: int = 200) -> None:
+    """Stop early, with a clear message, when the data look like bulk RNA-seq.
+
+    Bulk RNA-seq has one column of counts per sample (millions of reads each) instead of many
+    cells (usually under 100,000 counts each), so the single-cell steps (cell QC, clustering,
+    pseudobulk over cells) cannot work on it.
+    """
+    import numpy as np
+
+    totals = np.asarray(adata.X.sum(axis=1)).ravel()
+    median = float(np.median(totals)) if len(totals) else 0.0
+    hint = ("This tool needs single-cell RNA-seq (many cells per sample). For bulk RNA-seq "
+            "(one count column per sample) use a bulk method such as DESeq2 directly.")
+    if adata.n_obs < min_cells or median > max_median_counts:
+        raise DataFormatError(
+            f"This looks like bulk RNA-seq, not single-cell: {adata.n_obs} columns of data with a "
+            f"median of {median:,.0f} counts each (single cells usually have under 100,000). {hint}")
+    if adata.n_vars < min_genes:
+        raise DataFormatError(
+            f"Only {adata.n_vars} genes were found for {adata.n_obs} cells. If this is a bulk "
+            f"table (genes in rows, samples in columns), it may have been read the wrong way "
+            f"round. {hint}")

@@ -26,6 +26,8 @@ jobs:
             truth: opentargets_IPF.csv.gz
           - study: luad
             truth: opentargets_LUAD.csv.gz
+          - study: aml
+            truth: none
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +42,7 @@ jobs:
         if: hashFiles(format('benchmarks/interpret_inputs/{0}/de_results.csv.gz', matrix.study)) != ''
         run: |
           python benchmarks/interpret_benchmark.py run ${{ matrix.study }} benchmarks/interpret_inputs \
-            interpret_out benchmarks/truth/${{ matrix.truth }}
+            interpret_out ${{ matrix.truth == 'none' && 'none' || format('benchmarks/truth/{0}', matrix.truth) }}
       - name: Show the summary as a check annotation (readable through the GitHub API)
         if: hashFiles(format('interpret_out/{0}/interpret_benchmark.json', matrix.study)) != ''
         run: |

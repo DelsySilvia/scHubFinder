@@ -27,7 +27,7 @@ default. This change was made after seeing run 1, so both runs are reported
 
 Usage:
   python interpret_benchmark.py pack PART1_OUT_DIR STUDY DEST_DIR
-  python interpret_benchmark.py run STUDY INPUT_DIR WORK_DIR TRUTH_FILE
+  python interpret_benchmark.py run STUDY INPUT_DIR WORK_DIR TRUTH_FILE   (TRUTH_FILE may be "none")
 """
 
 from __future__ import annotations
@@ -91,9 +91,11 @@ def run(study: str, input_dir: str, work_dir: str, truth_file: str) -> None:
     minutes = round((time.time() - t0) / 60, 1)
 
     result: dict = {"study": study, "minutes_interpret": minutes, "outputs": sorted(files)}
-    ot = pd.read_csv(truth_file)
-    truth = {"expression_top100": set(ot.sort_values("rna_expression", ascending=False)["gene"].head(100)),
-             "overall_top100": set(ot.sort_values("overall", ascending=False)["gene"].head(100))}
+    truth = {}
+    if truth_file != "none":  # studies without a reference list are reported, not scored
+        ot = pd.read_csv(truth_file)
+        truth = {"expression_top100": set(ot.sort_values("rna_expression", ascending=False)["gene"].head(100)),
+                 "overall_top100": set(ot.sort_values("overall", ascending=False)["gene"].head(100))}
     if "hub_genes" in files:
         hubs = pd.read_csv(files["hub_genes"])
         size = hubs.groupby("cell_type")["gene"].transform("size")

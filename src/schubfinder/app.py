@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 APP_TITLE = "scHubFinder"
-CONTACT_EMAIL = "delsysilvia97@gmail.com"
+CONTACT_EMAILS = ("delsysilvia97@gmail.com", "pragatheeskumar.m29@gmail.com")
 _UPLOAD_SUFFIXES = ["h5ad", "h5", "loom", "csv", "tsv", "txt", "gz", "zip"]
 
 
@@ -673,7 +673,7 @@ def _sidebar(st, state, version: str) -> None:  # pragma: no cover - UI only
     side.markdown(f"scHubFinder v{version}  \n"
                   "[User guide and source code](https://github.com/DelsySilvia/scHubFinder)  \n"
                   "[Report a problem](https://github.com/DelsySilvia/scHubFinder/issues)  \n"
-                  f"Contact: [{CONTACT_EMAIL}](mailto:{CONTACT_EMAIL})")
+                  "Contact: " + ", ".join(f"[{m}](mailto:{m})" for m in CONTACT_EMAILS))
 
 
 def _style(st) -> dict:  # pragma: no cover - UI only

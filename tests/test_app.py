@@ -76,6 +76,7 @@ def test_app_page_with_example_data(tmp_path, monkeypatch):
         assert tab in labels
     assert (tmp_path / "results" / "report.html").exists()
     assert any(m.label == "Cells analysed" for m in at.metric)
+    assert any("made-up names" in i.value for i in at.info)
     # Every chart type can be chosen without an error
     for kind in ("Top genes", "Fold-change heatmap", "Volcano plot"):
         next(c for c in at.button_group if (c.key or "").startswith("bk")).set_value(kind).run()
@@ -221,3 +222,13 @@ def test_run_pipeline_options(tmp_path):
     top = pd.read_csv(tmp_path / "biomarkers.csv")
     assert set(top["cell_type"].astype(str)) == {"type_1"}
     assert not (tmp_path / "panel_performance.csv").exists() and not (tmp_path / "modules.csv").exists()
+
+
+def test_made_up_genes(tmp_path):
+    from schubfinder.app import made_up_genes
+
+    assert not made_up_genes(tmp_path)
+    pd.DataFrame({"gene": ["GENE1", "MT-GENE2", "GENE40"]}).to_csv(tmp_path / "de_results.csv", index=False)
+    assert made_up_genes(tmp_path)
+    pd.DataFrame({"gene": ["S100A9", "CD3E", "GENE40"]}).to_csv(tmp_path / "de_results.csv", index=False)
+    assert not made_up_genes(tmp_path)

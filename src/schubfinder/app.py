@@ -147,6 +147,19 @@ def geo_editor_table(samples: pd.DataFrame, groups: pd.Series) -> pd.DataFrame:
     return table
 
 
+def made_up_genes(out: Path) -> bool:
+    """True when the results come from the simulated example (genes named GENE1, MT-GENE2, …)."""
+    import re
+
+    path = Path(out) / "de_results.csv"
+    if not path.exists():
+        path = Path(out) / "cluster_markers.csv"
+    if not path.exists():
+        return False
+    genes = pd.read_csv(path, usecols=lambda c: c in ("gene", "names"), nrows=500).iloc[:, 0].astype(str)
+    return len(genes) > 0 and genes.str.fullmatch(r"([A-Z]+-)?GENE\d+").mean() > 0.9
+
+
 def zip_folder(folder: Path) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -335,8 +348,9 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                 st.error(str(err))
     else:
         st.info("A small simulated study: 6 donors (3 control, 3 disease), 3 cell types and 20 planted disease "
-                "genes. The protein network and pathway steps are switched off for it because its gene names "
-                "are made up.")
+                "genes. It is only for trying the app: its genes have made-up names (GENE1, GENE2, …), so the "
+                "results show those names, and the protein network and pathway steps are switched off. Your own "
+                "data will show real gene names.")
         if st.button("Load example data"):
             from schubfinder.datasets import simulate_case_control
 
@@ -753,6 +767,10 @@ def show_results(out: Path) -> None:  # pragma: no cover - UI only
     from schubfinder import charts
 
     st.header("4. Results")
+    if made_up_genes(out):
+        st.info("These results come from the simulated example data, whose genes have made-up names "
+                "(GENE1, GENE2, …). With real data you will see real gene names such as S100A9; Ensembl IDs "
+                "(ENSG…) are turned into gene names automatically.")
     read = lambda name: pd.read_csv(out / f"{name}.csv") if (out / f"{name}.csv").exists() else None  # noqa: E731
     style = _style(st)
     de, top, hubs, ora, gsea = (read("de_results"), read("biomarkers"), read("hub_genes"),

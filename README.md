@@ -260,8 +260,8 @@ reads `CITATION.cff`, gives the same details.
 
 ## Contact
 
-Questions, problems or ideas: Delsy Gnana Silvia David, delsysilvia97@gmail.com, or open an
-issue on GitHub.
+Questions, problems or ideas: Delsy Gnana Silvia David (delsysilvia97@gmail.com) or
+Pragatheeskumar M (pragatheeskumar.m29@gmail.com), or open an issue on GitHub.
 
 ## License
 

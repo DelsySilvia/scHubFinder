@@ -12,7 +12,11 @@ authors:
   - given-names: "Delsy Gnana Silvia"
     family-names: "David"
     orcid: "https://orcid.org/0000-0002-6556-9850"
-    affiliation: "Vellore Institute of Technology (VIT), Vellore, India"
+    affiliation: "Department of Bio-Sciences, School of Bio Sciences and Technology, Vellore Institute of Technology, Vellore, India"
+  - given-names: "Pragatheeskumar"
+    family-names: "M"
+    orcid: "https://orcid.org/0000-0002-7405-1754"
+    affiliation: "Department of Bio-Sciences, School of Bio Sciences and Technology, Vellore Institute of Technology, Vellore, India"
 keywords:
   - single-cell RNA-seq
   - biomarkers

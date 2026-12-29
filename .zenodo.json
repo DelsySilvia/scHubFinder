@@ -7,8 +7,20 @@
     {
       "name": "David, Delsy Gnana Silvia",
       "orcid": "0000-0002-6556-9850",
-      "affiliation": "Vellore Institute of Technology (VIT), Vellore, India"
+      "affiliation": "Department of Bio-Sciences, School of Bio Sciences and Technology, Vellore Institute of Technology, Vellore, India"
+    },
+    {
+      "name": "M, Pragatheeskumar",
+      "orcid": "0000-0002-7405-1754",
+      "affiliation": "Department of Bio-Sciences, School of Bio Sciences and Technology, Vellore Institute of Technology, Vellore, India"
     }
   ],
-  "keywords": ["single-cell RNA-seq", "biomarkers", "hub genes", "pseudobulk", "protein interaction network", "bioinformatics"]
+  "keywords": [
+    "single-cell RNA-seq",
+    "biomarkers",
+    "hub genes",
+    "pseudobulk",
+    "protein interaction network",
+    "bioinformatics"
+  ]
 }

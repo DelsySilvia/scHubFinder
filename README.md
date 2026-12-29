@@ -245,6 +245,12 @@ Tests use a simulated case-control dataset with planted bad cells (to check that
 them), a real public 10x blood-cell dataset bundled with scanpy, and the public PBMC 3k
 dataset when internet is available. They run automatically on GitHub for every change.
 
+## How to cite
+
+Please cite the archived release on Zenodo (its DOI appears here once version 1.0.0 is
+published) and give the version you used. GitHub's "Cite this repository" button, which
+reads `CITATION.cff`, gives the same details.
+
 ## License
 
 MIT

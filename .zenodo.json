@@ -1,0 +1,14 @@
+{
+  "title": "scHubFinder: disease biomarkers and hub genes from single-cell RNA-seq data",
+  "description": "scHubFinder is an open-source Python tool with a point-and-click web app that finds disease biomarkers and hub genes in single-cell RNA-seq data from any tissue or disease. It covers quality control, normalisation, batch correction, clustering and cell-type annotation, pseudobulk differential expression across donors, a combined biomarker score, LASSO marker panels, co-expression modules, protein-network hub genes and pathway enrichment, and it can load public studies directly from a GEO accession.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "David, Delsy Gnana Silvia",
+      "orcid": "0000-0002-6556-9850",
+      "affiliation": "Vellore Institute of Technology (VIT), Vellore, India"
+    }
+  ],
+  "keywords": ["single-cell RNA-seq", "biomarkers", "hub genes", "pseudobulk", "protein interaction network", "bioinformatics"]
+}

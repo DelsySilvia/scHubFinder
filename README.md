@@ -1,11 +1,15 @@
 # scHubFinder
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25759345.svg)](https://doi.org/10.5281/zenodo.25759345)
+
+**Try it online:** https://scappfinder-3ocuuqvlq2yqpwhdaajpz8.streamlit.app/ (studies up to
+5,000 cells; install it on your own computer for larger ones).
+
 A tool to find **disease biomarkers** and **hub genes** in single-cell RNA-seq data, for
 **any disease, any tissue and any dataset** (human or mouse).
 
-> Status: early development (week 3 of 4). The full pipeline, the HTML report, the
-> point-and-click web app, GEO import and the Docker container work today. Benchmarking
-> and the archived release follow.
+> Status: version 1.0.0, released 29 December 2026 and archived on Zenodo. Tested on five
+> public studies (see [benchmarks/README.md](benchmarks/README.md)).
 
 ## What it does so far
 
@@ -247,8 +251,11 @@ dataset when internet is available. They run automatically on GitHub for every c
 
 ## How to cite
 
-Please cite the archived release on Zenodo (its DOI appears here once version 1.0.0 is
-published) and give the version you used. GitHub's "Cite this repository" button, which
+Please cite the archived release on Zenodo and give the version you used:
+
+> David, D. G. S. (2026). scHubFinder: disease biomarkers and hub genes from single-cell
+> RNA-seq data (version 1.0.0). Zenodo. https://doi.org/10.5281/zenodo.25759345
+ GitHub's "Cite this repository" button, which
 reads `CITATION.cff`, gives the same details.
 
 ## License

@@ -5,6 +5,8 @@ type: software
 version: 1.0.0
 date-released: 2026-12-29
 license: MIT
+doi: "10.5281/zenodo.25759345"
+url: "https://scappfinder-3ocuuqvlq2yqpwhdaajpz8.streamlit.app/"
 repository-code: "https://github.com/DelsySilvia/scHubFinder"
 authors:
   - given-names: "Delsy Gnana Silvia"

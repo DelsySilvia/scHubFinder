@@ -182,6 +182,10 @@ def launch_app(port: int = 8501, max_upload_mb: int = 4000) -> int:
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
            "--server.maxUploadSize", str(max_upload_mb), "--browser.gatherUsageStats", "false",
            "--server.headless", "true", "--server.address", "localhost"]
+    from schubfinder.app import THEME_OPTIONS
+
+    for option, value in THEME_OPTIONS.items():  # the app's light and dark colours
+        cmd += [f"--{option}", value]
     url = f"http://localhost:{port}"
     proc = subprocess.Popen(cmd)
     try:

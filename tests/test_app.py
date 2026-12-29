@@ -71,8 +71,45 @@ def test_app_page_with_example_data(tmp_path, monkeypatch):
     assert at.selectbox[0].value == "condition" and at.selectbox[1].value == "sample"
     next(b for b in at.button if b.label == "Run analysis").click().run()
     assert not at.exception, at.exception
-    assert [t.label for t in at.tabs] == ["Quality control", "Cell types", "Biomarkers", "Hub genes", "Pathways"]
+    labels = [t.label for t in at.tabs]
+    for tab in ("Downloads", "Quality control", "Cell types", "Biomarkers", "Gene explorer", "Hub genes", "Pathways"):
+        assert tab in labels
     assert (tmp_path / "results" / "report.html").exists()
+    assert any(m.label == "Cells analysed" for m in at.metric)
+    # Every chart type can be chosen without an error
+    for kind in ("Top genes", "Fold-change heatmap", "Volcano plot"):
+        next(c for c in at.button_group if (c.key or "").startswith("bk")).set_value(kind).run()
+        assert not at.exception, (kind, at.exception)
+    for kind in ("Box plot", "On the UMAP", "Dot plot"):
+        next(c for c in at.button_group if (c.key or "").startswith("gk")).set_value(kind).run()
+        assert not at.exception, (kind, at.exception)
+    next(s for s in at.selectbox if (s.key or "").startswith("ums")).set_value("condition").run()
+    assert not at.exception, at.exception
+    # Appearance and chart style controls are in the sidebar
+    assert [r.options for r in at.sidebar.radio][0] == ["Follow my device", "Light", "Dark"]
+    at.sidebar.selectbox(key="palette").set_value("Soft").run()
+    assert not at.exception
+
+
+def test_app_cell_types_only(tmp_path, monkeypatch):
+    """'Cell types only' stops after clustering: no biomarker files are written."""
+    pytest.importorskip("streamlit")
+    monkeypatch.chdir(tmp_path)
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+
+    import schubfinder.app as app_module
+
+    at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=600)
+    at.run()
+    at.radio[0].set_value("Try example data").run()
+    next(b for b in at.button if b.label == "Load example data").click().run()
+    at.radio(key="mode").set_value("Cell types only (quality control, clusters and cell types)").run()
+    next(b for b in at.button if b.label == "Run analysis").click().run()
+    assert not at.exception, at.exception
+    assert (tmp_path / "results" / "clustered.h5ad").exists()
+    assert not (tmp_path / "results" / "biomarkers.csv").exists()
 
 
 def test_hosting_settings_and_model_names():
@@ -150,3 +187,37 @@ def test_working_folders(tmp_path):
     assert work == tmp_path / "schubfinder_work" and results == tmp_path / "results"
     work, results = working_folders(True, tmp_path)
     assert tmp_path not in work.parents and results == work / "results"
+
+
+def test_theme_settings_match_config():
+    """The colours ``schubfinder app`` passes to Streamlit are the ones in .streamlit/config.toml
+    (read by Streamlit Community Cloud)."""
+    tomllib = pytest.importorskip("tomllib")
+    from pathlib import Path
+
+    from schubfinder.app import APPEARANCES, THEME_OPTIONS, theme_script
+
+    config = tomllib.loads((Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml").read_text())
+
+    def flat(d, prefix=""):
+        for k, v in d.items():
+            if isinstance(v, dict):
+                yield from flat(v, f"{prefix}{k}.")
+            else:
+                yield f"{prefix}{k}", str(v).lower() if isinstance(v, bool) else str(v)
+
+    assert {k: v for k, v in flat(config) if k.startswith("theme.")} == THEME_OPTIONS
+    for choice in APPEARANCES:
+        assert APPEARANCES[choice] in theme_script(choice) and "localStorage" in theme_script(choice)
+
+
+def test_run_pipeline_options(tmp_path):
+    """Advanced options: chosen cell types only, steps switched off, a seed."""
+    adata = simulate_case_control(seed=5)
+    run_pipeline(adata, tmp_path, dict(condition_key="condition", sample_key="sample", cell_type_key="true_cell_type",
+                                       doublets=False, n_hvg=500, panel=False, modules=False, network=False,
+                                       enrichment=False, cell_types=["type_1"], seed=3, n_pcs=20, n_neighbors=10,
+                                       max_pct_mt=50.0, normalization="log1p"))
+    top = pd.read_csv(tmp_path / "biomarkers.csv")
+    assert set(top["cell_type"].astype(str)) == {"type_1"}
+    assert not (tmp_path / "panel_performance.csv").exists() and not (tmp_path / "modules.csv").exists()

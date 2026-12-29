@@ -3,3 +3,29 @@ gatherUsageStats = false
 
 [server]
 maxUploadSize = 500
+
+# Colours for the light and dark looks. The app follows the visitor's device setting
+# unless they pick Light or Dark in the sidebar (or in the menu at the top right).
+[theme]
+baseRadius = "0.6rem"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#0f766e"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f5f4"
+textColor = "#1f2933"
+linkColor = "#0f766e"
+
+[theme.light.sidebar]
+backgroundColor = "#eaf3f1"
+
+[theme.dark]
+primaryColor = "#2dd4bf"
+backgroundColor = "#0f1419"
+secondaryBackgroundColor = "#1b242c"
+textColor = "#e6edf3"
+linkColor = "#5eead4"
+
+[theme.dark.sidebar]
+backgroundColor = "#141c23"

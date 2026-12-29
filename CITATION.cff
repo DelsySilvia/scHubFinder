@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use scHubFinder, please cite it as below."
+title: "scHubFinder: disease biomarkers and hub genes from single-cell RNA-seq data"
+type: software
+version: 1.0.0
+date-released: 2026-12-29
+license: MIT
+repository-code: "https://github.com/DelsySilvia/scHubFinder"
+authors:
+  - given-names: "Delsy Gnana Silvia"
+    family-names: "David"
+    orcid: "https://orcid.org/0000-0002-6556-9850"
+    affiliation: "Vellore Institute of Technology (VIT), Vellore, India"
+keywords:
+  - single-cell RNA-seq
+  - biomarkers
+  - hub genes
+  - pseudobulk
+  - protein interaction network

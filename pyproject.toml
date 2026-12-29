@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "schubfinder"
-version = "0.1.0.dev0"
+version = "1.0.0"
 description = "Find disease biomarkers and hub genes in single-cell RNA-seq data from any tissue or disease"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-authors = [{ name = "Delsy" }]
+authors = [{ name = "Delsy Gnana Silvia David" }]
 keywords = ["single-cell", "scRNA-seq", "biomarker", "hub genes", "bioinformatics"]
 classifiers = [
     "Programming Language :: Python :: 3",

@@ -65,6 +65,7 @@ def test_app_page_with_example_data(tmp_path, monkeypatch):
     at.run()
     assert not at.exception
     at.radio[0].set_value("Try example data").run()
+    at.radio(key="example_kind").set_value("Simulated quick test").run()
     next(b for b in at.button if b.label == "Load example data").click().run()
     assert any("Loaded" in s.value for s in at.success)
     # Condition, sample and cell-type columns are guessed from their names
@@ -105,6 +106,7 @@ def test_app_cell_types_only(tmp_path, monkeypatch):
     at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=600)
     at.run()
     at.radio[0].set_value("Try example data").run()
+    at.radio(key="example_kind").set_value("Simulated quick test").run()
     next(b for b in at.button if b.label == "Load example data").click().run()
     at.radio(key="mode").set_value("Cell types only (quality control, clusters and cell types)").run()
     next(b for b in at.button if b.label == "Run analysis").click().run()
@@ -142,6 +144,7 @@ def test_app_hosted_mode(monkeypatch):
     assert "A file or folder on this computer" not in at.radio[0].options
     assert any("shared public server" in i.value for i in at.info)
     at.radio[0].set_value("Try example data").run()
+    at.radio(key="example_kind").set_value("Simulated quick test").run()
     next(b for b in at.button if b.label == "Load example data").click().run()
     assert any("more than the 1,000" in e.value for e in at.error)
     assert not any(b.label == "Run analysis" for b in at.button)
@@ -153,6 +156,7 @@ def test_app_hosted_mode(monkeypatch):
     at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=120)
     at.run()
     at.radio[0].set_value("Try example data").run()
+    at.radio(key="example_kind").set_value("Simulated quick test").run()
     next(b for b in at.button if b.label == "Load example data").click().run()
     assert not any(t.label == "Save results in this folder" for t in at.text_input)
     assert any(b.label == "Run analysis" for b in at.button)
@@ -232,3 +236,57 @@ def test_made_up_genes(tmp_path):
     assert made_up_genes(tmp_path)
     pd.DataFrame({"gene": ["S100A9", "CD3E", "GENE40"]}).to_csv(tmp_path / "de_results.csv", index=False)
     assert not made_up_genes(tmp_path)
+
+
+def test_real_example_data():
+    """The shipped GEO example (GSE96583): 8 patients, each with a control and an
+    interferon-beta sample, and real gene symbols."""
+    from schubfinder.datasets import load_example
+
+    adata = load_example()
+    assert adata.n_obs == 3600 and adata.n_vars > 5000
+    assert adata.obs.groupby("condition", observed=True)["patient"].nunique().to_dict() == {
+        "control": 8, "interferon_beta": 8}
+    assert adata.obs["sample"].nunique() == 16
+    assert {"ISG15", "IFIT3", "CD14", "MS4A1"} <= set(adata.var_names)
+    assert float(adata.X[:100].sum()) == int(adata.X[:100].sum())  # raw counts
+
+
+def test_real_example_finds_interferon_genes(tmp_path):
+    """Monocytes of the GEO example: the top biomarkers are interferon-stimulated genes."""
+    from schubfinder.datasets import load_example
+    from schubfinder.io import prepare_counts
+
+    run_pipeline(prepare_counts(load_example()), tmp_path,
+                 dict(condition_key="condition", sample_key="sample", cell_type_key="cell_type",
+                      covariates=["patient"], cell_types=["CD14+ Monocytes"], panel=False, modules=False,
+                      network=False, enrichment=False))
+    top = pd.read_csv(tmp_path / "biomarkers.csv")
+    interferon = {"ISG15", "IFIT1", "IFIT2", "IFIT3", "IFI6", "MX1", "RSAD2", "CXCL10", "CXCL11", "ISG20",
+                  "TNFSF10", "CCL8", "LY6E", "IFITM3", "OAS1", "IFI44L"}
+    assert top["gene"].head(10).isin(interferon).sum() >= 6
+
+
+def test_app_real_example_settings(tmp_path, monkeypatch):
+    """Loading the GEO example fills in the design: condition, sample, the authors' cell
+    types, the patient as covariate (paired design) and three cell types for a quick run."""
+    pytest.importorskip("streamlit")
+    monkeypatch.chdir(tmp_path)
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+
+    import schubfinder.app as app_module
+
+    at = AppTest.from_file(str(Path(app_module.__file__)), default_timeout=120)
+    at.run()
+    at.radio[0].set_value("Try example data").run()
+    assert at.radio(key="example_kind").value.startswith("Real study from GEO")
+    next(b for b in at.button if b.label == "Load example data").click().run()
+    assert not at.exception, at.exception
+    assert any("Loaded 3,600 cells" in s.value for s in at.success)
+    assert at.selectbox[0].value == "condition" and at.selectbox[1].value == "sample"
+    assert at.selectbox[2].value == "Use column: cell_type"
+    multis = {m.label: m.value for m in at.multiselect}
+    assert multis["Adjust for these sample-level columns"] == ["patient"]
+    assert set(multis["Only test these cell types (leave empty for all)"]) == {"B cells", "CD14+ Monocytes", "CD4 T cells"}

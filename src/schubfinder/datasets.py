@@ -85,3 +85,18 @@ PROGRAM_GENES = [f"GENE{i}" for i in range(142, 172)]
 
 
 simulate = simulate_case_control  # short alias used by the tests
+
+
+def load_example() -> ad.AnnData:
+    """A real case-control study shipped with the package: 3,600 blood cells (PBMCs) from
+    GEO series GSE96583 (Kang et al. 2018, Nat Biotechnol 36:89-94). Each of 8 lupus
+    patients gave one sample cultured without (``control``) and one with interferon-beta
+    (``interferon_beta``) for 6 hours; 225 cells per sample, raw counts.
+
+    ``obs`` holds ``patient``, ``condition``, ``sample`` (patient + condition) and the
+    authors' ``cell_type`` labels. Built by ``benchmarks/make_example_data.py``.
+    """
+    from importlib.resources import as_file, files
+
+    with as_file(files("schubfinder").joinpath("resources/example_kang2018.h5ad")) as path:
+        return ad.read_h5ad(path)

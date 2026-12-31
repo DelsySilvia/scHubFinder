@@ -149,8 +149,6 @@ def geo_editor_table(samples: pd.DataFrame, groups: pd.Series) -> pd.DataFrame:
 
 def made_up_genes(out: Path) -> bool:
     """True when the results come from the simulated example (genes named GENE1, MT-GENE2, …)."""
-    import re
-
     path = Path(out) / "de_results.csv"
     if not path.exists():
         path = Path(out) / "cluster_markers.csv"
@@ -168,6 +166,20 @@ def zip_folder(folder: Path) -> bytes:
                 zf.write(p, p.name)
     return buf.getvalue()
 
+
+REAL_EXAMPLE = "Real study from GEO: GSE96583"
+EXAMPLES = {
+    REAL_EXAMPLE: "Blood cells (PBMCs) of 8 lupus patients, each cultured with and without interferon-beta "
+                  "(Kang et al. 2018, Nature Biotechnology). 3,600 cells, 8 cell types labelled by the authors. "
+                  "The known answer is the interferon response (ISG15, IFIT3, MX1 and similar genes).",
+    "Simulated quick test": "6 made-up donors, 3 cell types and 20 planted disease genes with made-up names "
+                            "(GENE1, GENE2, …). Fastest; for checking that the app works.",
+}
+"""The two example data sets offered under 'Try example data'."""
+
+EXAMPLE_CELL_TYPES = ("CD14+ Monocytes", "CD4 T cells", "B cells")
+"""Cell types tested by default with the GEO example, so a first run takes a few minutes
+(the others can be added under Advanced options)."""
 
 ANALYSIS_MODES = {
     "Full analysis (recommended)": dict(panel=True, modules=True, network=True, enrichment=True, gsea=True),
@@ -303,8 +315,8 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
         with st.container(border=True):
             st.markdown("**How it works:** 1. load your data, 2. tell the app which column holds the condition "
                         "and which holds the sample, 3. choose what to run, 4. explore the charts and download "
-                        "the results. New here? Pick **Try example data** below to see it all in about two "
-                        "minutes.")
+                        "the results. New here? Pick **Try example data** below to analyse a real published "
+                        "study in a few minutes.")
 
     hosting = hosting_settings()
     if hosting["hosted"]:
@@ -333,6 +345,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                 meta = None
                 if meta_up is not None:
                     meta = save_upload(meta_up.name, meta_up.getvalue(), state.workdir / "input")
+                state.pop("example", None)
                 state.adata = load_data(path, metadata=meta)
             except (DataFormatError, ValueError, FileNotFoundError) as err:
                 st.error(str(err))
@@ -343,19 +356,23 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
         meta = st.text_input("Optional: full path to a cell information table")
         if path and st.button("Load data"):
             try:
+                state.pop("example", None)
                 state.adata = load_data(path, metadata=meta or None)
             except (DataFormatError, ValueError, FileNotFoundError) as err:
                 st.error(str(err))
     else:
-        st.info("A small simulated study: 6 donors (3 control, 3 disease), 3 cell types and 20 planted disease "
-                "genes. It is only for trying the app: its genes have made-up names (GENE1, GENE2, …), so the "
-                "results show those names, and the protein network and pathway steps are switched off. Your own "
-                "data will show real gene names.")
+        kind = st.radio("Example", list(EXAMPLES), key="example_kind", captions=list(EXAMPLES.values()))
         if st.button("Load example data"):
-            from schubfinder.datasets import simulate_case_control
+            if kind == REAL_EXAMPLE:
+                from schubfinder.datasets import load_example
 
-            state.adata = prepare_counts(simulate_case_control())
-            state.example = True
+                state.adata = prepare_counts(load_example())
+                state.example = "geo"
+            else:
+                from schubfinder.datasets import simulate_case_control
+
+                state.adata = prepare_counts(simulate_case_control())
+                state.example = "simulated"
 
     adata = state.get("adata")
     if adata is None:
@@ -387,7 +404,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
     sample_key = c2.selectbox("Sample / donor column", [none] + cols,
                               index=([none] + cols).index(samp_default) if samp_default else 0)
     cell_type_choice = c3.selectbox("Cell types", ["Predict them"] + [f"Use column: {c}" for c in cols],
-                                    index=(1 + cols.index(ct_default)) if ct_default and not state.get("example") else 0)
+                                    index=(1 + cols.index(ct_default)) if ct_default and state.get("example") != "simulated" else 0)
     reference = None
     if condition_key != none:
         levels = sorted(adata.obs[condition_key].dropna().astype(str).unique())
@@ -428,7 +445,8 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                    "Switch single steps on or off"] if has_condition else
                   ["Choose a condition column in step 2 to find biomarkers"]))
     steps = dict(ANALYSIS_MODES[mode])
-    is_example = bool(state.get("example"))
+    is_example = state.get("example") == "simulated"  # made-up gene names: no STRING or Enrichr
+    is_geo_example = state.get("example") == "geo"
     if mode == "Choose the steps myself":
         a, b = st.columns(2)
         steps["panel"] = a.checkbox("Marker panel (a small gene set that tells disease from control)", True)
@@ -439,6 +457,9 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                                    disabled=not steps["enrichment"])
     elif is_example:
         steps.update(network=False, enrichment=False)
+    if is_geo_example and cell_type_choice != "Predict them":
+        st.caption("For a quick first run the example tests three cell types (CD14+ monocytes, CD4 T cells and "
+                   "B cells). Add the others under Advanced options → Biomarkers.")
 
     with st.expander("Main settings (the defaults suit most studies)"):
         a, b, c = st.columns(3)
@@ -486,6 +507,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
             others = [c for c in cols if c not in (condition_key, sample_key)]
             adv["covariates"] = st.multiselect(
                 "Adjust for these sample-level columns", others,
+                default=["patient"] if is_geo_example and "patient" in others else None,
                 help="For example sex, batch or age group. Choose the patient column for a paired design "
                      "(the same patient before and after). Each must have one value per sample.")
             if cell_type_choice != "Predict them":
@@ -493,6 +515,7 @@ def main() -> None:  # pragma: no cover - exercised through streamlit's AppTest
                 all_types = sorted(adata.obs[ct_col].dropna().astype(str).unique())
                 adv["cell_types"] = st.multiselect(
                     "Only test these cell types (leave empty for all)", all_types,
+                    default=[t for t in EXAMPLE_CELL_TYPES if t in all_types] if is_geo_example else None,
                     help="Speeds up the run and focuses the report on the cells you care about.")
             else:
                 st.caption("To test only some cell types, choose an existing cell-type column in step 2.")
@@ -631,6 +654,7 @@ def _geo_section(st, state) -> None:  # pragma: no cover - UI only
 
         try:
             groups = chosen["group"].replace("", pd.NA)
+            state.pop("example", None)
             state.adata = geo.load_samples(series, list(chosen.index), groups, group_key="condition",
                                            cache_dir=state.workdir / "geo" / series.accession, progress=progress)
             bar.progress(1.0, text="Done.")

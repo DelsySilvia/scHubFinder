@@ -60,6 +60,11 @@ def main(folder: Path) -> None:
     adata = adata[:, np.asarray((adata.X > 0).sum(0)).ravel() >= 5].copy()
     for c in obs.columns:
         adata.obs[c] = adata.obs[c].astype("category")
+    # Plain (object) strings, so files read with older pandas/anndata can be written again
+    # (pandas 3 strings are saved as "nullable strings", which anndata < 0.11 cannot write back).
+    adata.obs.index = pd.Index(adata.obs_names.to_numpy(dtype=object), dtype=object)
+    adata.var.index = pd.Index(adata.var_names.to_numpy(dtype=object), dtype=object)
+    adata.var["gene_ids"] = pd.Series(adata.var["gene_ids"].to_numpy(dtype=object), index=adata.var.index, dtype=object)
     adata.uns["source"] = ("GEO GSE96583 (Kang et al. 2018, Nat Biotechnol 36:89-94), batch 2; "
                            f"{CELLS_PER_SAMPLE} random singlets per patient and condition, seed 0")
     adata.write_h5ad(OUT, compression="gzip")

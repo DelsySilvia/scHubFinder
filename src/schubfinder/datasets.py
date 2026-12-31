@@ -99,4 +99,12 @@ def load_example() -> ad.AnnData:
     from importlib.resources import as_file, files
 
     with as_file(files("schubfinder").joinpath("resources/example_kang2018.h5ad")) as path:
-        return ad.read_h5ad(path)
+        adata = ad.read_h5ad(path)
+    # Plain strings for names, whatever pandas version reads the file, so the data can be
+    # saved again by any anndata version.
+    adata.obs_names = pd.Index(adata.obs_names.to_numpy(dtype=object), dtype=object)
+    adata.var_names = pd.Index(adata.var_names.to_numpy(dtype=object), dtype=object)
+    for col in adata.var.columns:
+        if pd.api.types.is_string_dtype(adata.var[col]) and not isinstance(adata.var[col].dtype, pd.CategoricalDtype):
+            adata.var[col] = pd.Series(adata.var[col].to_numpy(dtype=object), index=adata.var.index, dtype=object)
+    return adata

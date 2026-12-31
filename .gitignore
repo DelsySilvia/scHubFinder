@@ -227,3 +227,4 @@ data/
 results/
 *.h5ad
 schubfinder_work/
+!src/schubfinder/resources/*.h5ad

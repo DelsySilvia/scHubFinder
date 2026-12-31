@@ -99,6 +99,13 @@ Enrichr when the network and pathway steps are switched on.
 
 What the app offers:
 
+- **A real example study**: *Try example data* loads 3,600 blood cells from GEO series
+  [GSE96583](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE96583) (Kang et al.
+  2018, *Nat Biotechnol* 36:89-94): 8 lupus patients, each sampled with and without
+  interferon-beta, with the authors' cell types. The app fills in the design (patients paired)
+  and finds the known interferon response (ISG15, IFIT3, MX1 and others). A simulated data
+  set with made-up gene names is kept as a quick test. `benchmarks/make_example_data.py`
+  rebuilds the example from GEO.
 - **Light, dark or your device's setting**, chosen in the sidebar.
 - **What to run**: the full analysis, cell types only, biomarkers only, or single steps
   switched on and off. *Advanced options* hold the finer settings: a fixed mitochondrial
